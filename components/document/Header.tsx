@@ -16,6 +16,20 @@ interface HeaderProps {
   language?: 'de' | 'en' | 'both';
 }
 
+/**
+ * Date text that never clips: each date stays on one line, and a range may wrap only at the dash
+ * (right-aligned), so "15.12.2026 – 14.01.2027" is always fully visible inside the info box.
+ */
+function DateText({ from, to }: { from: Parameters<typeof formatDate>[0]; to?: Parameters<typeof formatDate>[0] }) {
+  if (!to) return <span className="whitespace-nowrap">{formatDate(from)}</span>;
+  return (
+    <>
+      <span className="whitespace-nowrap">{formatDate(from)} –</span>{' '}
+      <span className="whitespace-nowrap">{formatDate(to)}</span>
+    </>
+  );
+}
+
 export default function Header({
   type,
   number,
@@ -113,27 +127,27 @@ export default function Header({
               </div>
             )}
             <div className="flex justify-between items-center border-t border-slate-200 pt-1.5 gap-4">
-              <span className="text-slate-500 uppercase text-[8.5px] font-bold tracking-wider whitespace-nowrap">{getDateLabel()}</span>
-              <span className="font-bold text-slate-800 whitespace-nowrap">
-                {isContractPeriod ? `${formatDate(date)} – ${formatDate(toDate)}` : formatDate(date)}
+              <span className="text-slate-500 uppercase text-[8.5px] font-bold tracking-wider min-w-0 break-words">{getDateLabel()}</span>
+              <span className="font-bold text-slate-800 text-right shrink-0 max-w-[75%]">
+                <DateText from={date} to={isContractPeriod ? toDate : undefined} />
               </span>
             </div>
             {serviceDate && (
               <div className="flex justify-between items-center border-t border-slate-200 pt-1.5 gap-4">
-                <span className="text-slate-500 uppercase text-[8.5px] font-bold tracking-wider whitespace-nowrap">{getServiceDateLabel()}</span>
-                <span className="font-bold text-slate-800 whitespace-nowrap">{formatDate(serviceDate)}</span>
+                <span className="text-slate-500 uppercase text-[8.5px] font-bold tracking-wider min-w-0 break-words">{getServiceDateLabel()}</span>
+                <span className="font-bold text-slate-800 text-right shrink-0"><DateText from={serviceDate} /></span>
               </div>
             )}
             {isQuote && validUntil && (
               <div className="flex justify-between items-center border-t border-rose-200 pt-1.5 text-rose-700 gap-4">
-                <span className="uppercase text-[8.5px] font-bold tracking-wider whitespace-nowrap">{getDueDateLabel()}</span>
-                <span className="font-bold whitespace-nowrap">{formatDate(validUntil)}</span>
+                <span className="uppercase text-[8.5px] font-bold tracking-wider min-w-0 break-words">{getDueDateLabel()}</span>
+                <span className="font-bold text-right shrink-0"><DateText from={validUntil} /></span>
               </div>
             )}
             {!isQuote && dueDate && (
               <div className="flex justify-between items-center border-t border-rose-200 pt-1.5 text-rose-700 gap-4">
-                <span className="uppercase text-[8.5px] font-bold tracking-wider whitespace-nowrap">{getDueDateLabel()}</span>
-                <span className="font-bold whitespace-nowrap">{formatDate(dueDate)}</span>
+                <span className="uppercase text-[8.5px] font-bold tracking-wider min-w-0 break-words">{getDueDateLabel()}</span>
+                <span className="font-bold text-right shrink-0"><DateText from={dueDate} /></span>
               </div>
             )}
           </div>
