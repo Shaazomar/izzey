@@ -3,12 +3,13 @@
 import React, { useState } from 'react';
 import { X, CreditCard, Banknote, Calendar, CheckCircle2 } from 'lucide-react';
 import { recordPayment } from '@/app/actions/invoices';
+import { formatMoney, summarizePayments } from '@/lib/payment-status';
 
 interface RecordPaymentModalProps {
   invoice: any | null;
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (amountPaid: number) => void;
+  onSuccess: (result: { amount: number; status: 'PAID' | 'PENDING' }) => void;
 }
 
 export default function RecordPaymentModal({ invoice, isOpen, onClose, onSuccess }: RecordPaymentModalProps) {
@@ -17,7 +18,10 @@ export default function RecordPaymentModal({ invoice, isOpen, onClose, onSuccess
 
   if (!isOpen || !invoice) return null;
 
-  const outstanding = Number(invoice.grandTotal) - Number(invoice.amountPaid);
+  // Balance comes from the confirmed payment records (same calculation the order pages use).
+  const currency = invoice.currency || 'EUR';
+  const summary = summarizePayments(invoice.grandTotal, invoice.payments || [], currency);
+  const outstanding = summary.balance;
   const defaultDate = new Date().toISOString().split('T')[0];
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -33,6 +37,8 @@ export default function RecordPaymentModal({ invoice, isOpen, onClose, onSuccess
       amount: Number(data.amount),
       paymentDate: new Date(data.paymentDate as string),
       paymentMethod: data.paymentMethod as string,
+      status: (data.status as string) === 'PENDING' ? 'PENDING' : 'PAID',
+      reference: (data.reference as string)?.trim() || undefined,
       notes: (data.notes as string) || undefined,
     };
 
@@ -40,7 +46,7 @@ export default function RecordPaymentModal({ invoice, isOpen, onClose, onSuccess
     setLoading(false);
 
     if (res.success) {
-      onSuccess(payload.amount);
+      onSuccess({ amount: payload.amount, status: payload.status as 'PAID' | 'PENDING' });
       onClose();
     } else {
       setError(res.error || 'Failed to record payment');
@@ -86,13 +92,13 @@ export default function RecordPaymentModal({ invoice, isOpen, onClose, onSuccess
             <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-body">
               <span className="font-bold text-slate-700">Remaining Balance:</span>
               <span className="font-extrabold text-red-600">
-                €{outstanding.toFixed(2)}
+                {formatMoney(outstanding, currency)}
               </span>
             </div>
           </div>
 
           <div>
-            <label className="block text-slate-500 font-bold uppercase mb-1">Payment Amount (€) *</label>
+            <label className="block text-slate-500 font-bold uppercase mb-1">Payment Amount *</label>
             <input
               name="amount"
               type="number"
@@ -131,14 +137,37 @@ export default function RecordPaymentModal({ invoice, isOpen, onClose, onSuccess
           </div>
 
           <div>
-            <label className="block text-slate-500 font-bold uppercase mb-1">Reference / Note</label>
+            <label className="block text-slate-500 font-bold uppercase mb-1">Payment Reference</label>
             <input
-              name="notes"
+              name="reference"
               type="text"
-              placeholder="e.g. Bank Ref: #TRX-9842"
+              maxLength={120}
+              placeholder="e.g. bank transaction ID #TRX-9842"
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs focus:outline-none focus:bg-white focus:border-[#2E4036]"
             />
           </div>
+
+          <div>
+            <label className="block text-slate-500 font-bold uppercase mb-1">Note</label>
+            <input
+              name="notes"
+              type="text"
+              placeholder="Optional internal note"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs focus:outline-none focus:bg-white focus:border-[#2E4036]"
+            />
+          </div>
+
+          <fieldset className="space-y-2">
+            <legend className="block text-slate-500 font-bold uppercase mb-1">Payment status</legend>
+            <label className="flex items-start gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 cursor-pointer">
+              <input type="radio" name="status" value="PAID" defaultChecked className="mt-0.5" />
+              <span><strong>Received &amp; verified</strong><br /><span className="text-slate-500">The money is in. The order status updates now.</span></span>
+            </label>
+            <label className="flex items-start gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 cursor-pointer">
+              <input type="radio" name="status" value="PENDING" className="mt-0.5" />
+              <span><strong>Initiated, not yet received</strong><br /><span className="text-slate-500">Saved as pending. It does <em>not</em> change the order status until you confirm it.</span></span>
+            </label>
+          </fieldset>
 
           <div className="pt-4 flex justify-end gap-3 font-body">
             <button

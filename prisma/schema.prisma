@@ -90,6 +90,8 @@ model QuotationItem {
 model Invoice {
   id             String        @id @default(uuid())
   invoiceNumber  String        @unique
+  /// Unguessable token for the customer-facing order/payment status page (/order/<token>).
+  publicToken    String?       @unique
   quotationId    String?
   customerId     String
   reference      String?
@@ -137,16 +139,23 @@ model InvoiceItem {
 }
 
 model Payment {
-  id            String        @id @default(uuid())
-  invoiceId     String
-  amount        Decimal       @db.Decimal(12, 2)
-  paymentDate   DateTime      @default(now())
-  paymentMethod PaymentMethod @default(BANK_TRANSFER)
-  status        PaymentStatus @default(PAID)
-  notes         String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  invoice       Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  id              String        @id @default(uuid())
+  invoiceId       String
+  amount          Decimal       @db.Decimal(12, 2)
+  paymentDate     DateTime      @default(now())
+  paymentMethod   PaymentMethod @default(BANK_TRANSFER)
+  status          PaymentStatus @default(PAID)
+  /// Transaction / bank reference supplied by the payer or the bank.
+  reference       String?
+  /// Set when the payment was verified as received. Only PAID + confirmed payments count towards the balance.
+  confirmedAt     DateTime?
+  confirmedByName String?
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  invoice         Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, status])
 }
 
 model Expense {

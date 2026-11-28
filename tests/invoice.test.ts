@@ -9,8 +9,8 @@ import {
   updateInvoice,
   getInvoice,
   getInvoices,
-  recordPayment,
 } from '../app/actions/invoices';
+import { recordPaymentService } from '../lib/payment-service';
 import { calcInvoiceTotals, formValuesToDocumentData, formValuesToPayload, invoiceToFormValues, DEFAULT_COMPANY } from '../lib/invoice';
 import BaseTemplate from '../components/document/BaseTemplate';
 
@@ -97,8 +97,8 @@ test('edit: invoice number, customer details, items, payment terms all persist o
   const id = created.data.id;
   const before = await prisma.invoice.count();
 
-  const pay: any = await recordPayment({ invoiceId: id, amount: 20, paymentMethod: 'CASH' });
-  assert.equal(pay.success, true, pay.error);
+  const pay = await recordPaymentService({ invoiceId: id, amount: 20, paymentMethod: 'CASH' });
+  assert.equal(pay.payment.status, 'PAID');
 
   const current: any = (await getInvoice(id)).data;
   const form = invoiceToFormValues(JSON.parse(JSON.stringify(current)));

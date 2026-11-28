@@ -13,6 +13,11 @@ import InvoiceBuilder from '@/components/erp/InvoiceBuilder';
 import RecordPaymentModal from '@/components/erp/RecordPaymentModal';
 import { formatDate, formatDateOrPeriod } from '@/lib/formatDate';
 import type { CompanyDetails } from '@/lib/invoice';
+import { formatMoney, summarizePayments } from '@/lib/payment-status';
+import PaymentStatusBadge from '@/components/payments/PaymentStatusBadge';
+
+// Paid / balance / payment status always come from the actual payment records (see lib/payment-status).
+const paySummary = (inv: any) => summarizePayments(inv.grandTotal, inv.payments || [], inv.currency || 'EUR');
 
 interface InvoicesClientProps {
   initialInvoices: any[];
@@ -82,6 +87,11 @@ export default function InvoicesClient({ initialInvoices, customers, companyDefa
   const getInvoiceActionItems = (inv: any): ActionMenuItem[] => {
     const items: ActionMenuItem[] = [
       {
+        label: 'Order & Payments',
+        icon: CreditCard,
+        onClick: () => router.push(`/erp/invoices/${inv.id}`),
+      },
+      {
         label: 'Preview PDF',
         icon: Eye,
         onClick: () => router.push(`/erp/invoices/${inv.id}/preview`),
@@ -96,8 +106,7 @@ export default function InvoicesClient({ initialInvoices, customers, companyDefa
       },
     ];
 
-    const outstanding = Number(inv.grandTotal) - Number(inv.amountPaid);
-    if (outstanding > 0) {
+    if (paySummary(inv).balance > 0 && inv.status !== 'CANCELLED') {
       items.push({
         label: 'Record Payment',
         icon: CreditCard,
@@ -233,7 +242,8 @@ export default function InvoicesClient({ initialInvoices, customers, companyDefa
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredInvoices.map((inv) => {
-                  const outstanding = Number(inv.grandTotal) - Number(inv.amountPaid);
+                  const ps = paySummary(inv);
+                  const outstanding = ps.balance;
                   return (
                     <tr key={inv.id} className="hover:bg-slate-50/80 transition-colors group">
                       <td className="py-4 px-3 font-bold text-sm text-[#071938]">{inv.invoiceNumber}</td>
@@ -245,17 +255,20 @@ export default function InvoicesClient({ initialInvoices, customers, companyDefa
                       </td>
                       <td className="py-4 px-3">
                         <div className="font-bold text-slate-900 text-sm">
-                          €{Number(inv.grandTotal).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {formatMoney(ps.total, ps.currency)}
                         </div>
                         <div className="text-[10px] flex gap-2">
-                          <span className="text-emerald-700 font-bold">Paid: €{Number(inv.amountPaid).toFixed(2)}</span>
+                          <span className="text-emerald-700 font-bold">{ps.state === 'ADVANCE_PAID' ? 'Advance paid' : 'Paid'}: {formatMoney(ps.paid, ps.currency)}</span>
                           {outstanding > 0 && (
-                            <span className="text-rose-600 font-bold">Due: €{outstanding.toFixed(2)}</span>
+                            <span className="text-rose-600 font-bold">Balance: {formatMoney(outstanding, ps.currency)}</span>
                           )}
                         </div>
                       </td>
                       <td className="py-4 px-3">
-                        <StatusBadge status={inv.status} />
+                        <div className="flex flex-col items-start gap-1">
+                          <PaymentStatusBadge state={ps.state} />
+                          {['DRAFT', 'OVERDUE', 'CANCELLED'].includes(inv.status) && <StatusBadge status={inv.status} />}
+                        </div>
                       </td>
                       <td className="py-4 px-3 text-slate-500">
                         {formatDateOrPeriod(inv.dateType, inv.issueDate, inv.toDate)}
@@ -265,7 +278,7 @@ export default function InvoicesClient({ initialInvoices, customers, companyDefa
                       </td>
                       <td className="py-4 px-3 text-right shrink-0">
                         <div className="flex items-center justify-end gap-2">
-                          {outstanding > 0 ? (
+                          {outstanding > 0 && inv.status !== 'CANCELLED' ? (
                             <button
                               onClick={() => {
                                 setSelectedInvoice(inv);
@@ -331,21 +344,14 @@ export default function InvoicesClient({ initialInvoices, customers, companyDefa
         invoice={selectedInvoice}
         isOpen={paymentModalOpen}
         onClose={() => setPaymentModalOpen(false)}
-        onSuccess={(amountPaid) => {
-          setInvoices(invoices.map((inv) => {
-            if (inv.id === selectedInvoice?.id) {
-              const newAmountPaid = Number(inv.amountPaid) + amountPaid;
-              const total = Number(inv.grandTotal);
-              const newStatus = newAmountPaid >= total ? 'PAID' : 'PARTIALLY_PAID';
-              return {
-                ...inv,
-                amountPaid: newAmountPaid,
-                status: newStatus
-              };
-            }
-            return inv;
-          }));
-          showToast(`Payment of €${amountPaid.toFixed(2)} recorded successfully!`, 'success');
+        onSuccess={({ amount, status }) => {
+          showToast(
+            status === 'PAID'
+              ? `Payment of ${amount.toFixed(2)} recorded and confirmed.`
+              : `Payment of ${amount.toFixed(2)} saved as pending. It counts once confirmed.`,
+            'success'
+          );
+          // The list is re-read from the database, so amounts and status always match the payment records.
           router.refresh();
         }}
       />

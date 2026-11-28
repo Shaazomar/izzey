@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { newPublicToken } from '../../lib/payment-service';
 import prisma from '../../lib/prisma';
 import { QuotationSchema } from '../../lib/validators';
 import { QuotationStatus, InvoiceStatus } from '@prisma/client';
@@ -409,6 +410,7 @@ export async function convertQuoteToInvoice(
         const inv = await tx.invoice.create({
           data: {
             invoiceNumber,
+            publicToken: newPublicToken(),
             quotationId: quote.id,
             customerId: quote.customerId,
             dateType,
