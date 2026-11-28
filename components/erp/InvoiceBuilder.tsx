@@ -525,7 +525,7 @@ export default function InvoiceBuilder({
 
           <button
             type="button"
-            onClick={() => handleSave('PAID')}
+            onClick={() => handleSave(status === 'DRAFT' ? 'SENT' : undefined)}
             disabled={loading || loadingRecord}
             className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-xl text-xs font-extrabold transition-all shadow-md flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -809,11 +809,16 @@ export default function InvoiceBuilder({
                 >
                   <option value="DRAFT">DRAFT</option>
                   <option value="SENT">SENT</option>
-                  <option value="PAID">PAID</option>
-                  <option value="PARTIALLY_PAID">PARTIALLY PAID</option>
                   <option value="OVERDUE">OVERDUE</option>
                   <option value="CANCELLED">CANCELLED</option>
+                  {/* PAID / PARTIALLY PAID are results of confirmed payments, not something to pick by hand. */}
+                  {(status === 'PAID' || status === 'PARTIALLY_PAID') && (
+                    <option value={status} disabled>
+                      {status === 'PAID' ? 'PAID' : 'ADVANCE PAID'} (from payments)
+                    </option>
+                  )}
                 </select>
+                <p className="mt-1 text-[10px] text-slate-400">Paid status follows confirmed payments only.</p>
               </div>
             </div>
           </div>

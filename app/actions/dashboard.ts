@@ -173,6 +173,7 @@ export async function getDashboardStats(mode: 'OFFICIAL' | 'MANAGEMENT') {
         },
       }),
       prisma.payment.findMany({
+        where: { status: PaymentStatus.PAID }, // "Payment Received" only for confirmed payments
         orderBy: { createdAt: 'desc' },
         take: 5,
         select: { 

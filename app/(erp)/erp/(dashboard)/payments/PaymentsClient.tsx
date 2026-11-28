@@ -29,15 +29,17 @@ export default function PaymentsClient({ initialPayments }: PaymentsClientProps)
     return matchesSearch && matchesMethod;
   });
 
-  // Calculate totals
-  const totalRevenue = payments.reduce((acc, p) => acc + Number(p.amount), 0);
-  const bankTransferTotal = payments
+  // Only confirmed (PAID) payments are revenue; pending/failed rows never count.
+  const confirmedPayments = payments.filter((p) => p.status === 'PAID');
+  const pendingCount = payments.filter((p) => p.status === 'PENDING').length;
+  const totalRevenue = confirmedPayments.reduce((acc, p) => acc + Number(p.amount), 0);
+  const bankTransferTotal = confirmedPayments
     .filter((p) => p.paymentMethod === 'BANK_TRANSFER')
     .reduce((acc, p) => acc + Number(p.amount), 0);
-  const cashTotal = payments
+  const cashTotal = confirmedPayments
     .filter((p) => p.paymentMethod === 'CASH')
     .reduce((acc, p) => acc + Number(p.amount), 0);
-  const cardTotal = payments
+  const cardTotal = confirmedPayments
     .filter((p) => p.paymentMethod === 'CARD' || p.paymentMethod === 'ONLINE')
     .reduce((acc, p) => acc + Number(p.amount), 0);
 
@@ -57,7 +59,7 @@ export default function PaymentsClient({ initialPayments }: PaymentsClientProps)
         <div className="bg-[#2E4036] text-white p-5 rounded-3xl shadow-sm space-y-1">
           <div className="text-[10px] uppercase font-bold text-white/60">Total Collected Revenue</div>
           <div className="text-2xl font-heading font-extrabold">€{totalRevenue.toFixed(2)}</div>
-          <div className="text-[10px] text-white/50">{payments.length} Transactions Recorded</div>
+          <div className="text-[10px] text-white/50">{confirmedPayments.length} Confirmed Transactions{pendingCount > 0 ? ` · ${pendingCount} awaiting confirmation` : ''}</div>
         </div>
 
         <div className="bg-[#EAE8E2] border border-black/10 p-5 rounded-3xl shadow-sm space-y-1 text-dark">
@@ -121,6 +123,7 @@ export default function PaymentsClient({ initialPayments }: PaymentsClientProps)
                 <th className="pb-3 px-3">AMOUNT</th>
                 <th className="pb-3 px-3">METHOD</th>
                 <th className="pb-3 px-3">REFERENCE</th>
+                <th className="pb-3 px-3">STATUS</th>
                 <th className="pb-3 px-3 text-right">ACTION</th>
               </tr>
             </thead>
@@ -137,7 +140,7 @@ export default function PaymentsClient({ initialPayments }: PaymentsClientProps)
                     {p.invoice?.customer?.name}
                   </td>
                   <td className="py-4 px-3 font-bold text-[#2E4036] text-sm">
-                    +€{Number(p.amount).toFixed(2)}
+                    {p.status === 'PAID' ? '+' : ''}€{Number(p.amount).toFixed(2)}
                   </td>
                   <td className="py-4 px-3">
                     <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-black/5 text-dark/80 border border-black/10">
@@ -145,15 +148,22 @@ export default function PaymentsClient({ initialPayments }: PaymentsClientProps)
                     </span>
                   </td>
                   <td className="py-4 px-3 text-dark/60 italic">
-                    {p.notes || '—'}
+                    {p.reference || p.notes || '—'}
+                  </td>
+                  <td className="py-4 px-3">
+                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                      p.status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : p.status === 'PENDING' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'
+                    }`}>
+                      {p.status === 'PAID' ? 'Received' : p.status === 'PENDING' ? 'Awaiting confirmation' : 'Failed'}
+                    </span>
                   </td>
                   <td className="py-4 px-3 text-right">
                     {p.invoiceId && (
                       <button
-                        onClick={() => router.push(`/erp/invoices/${p.invoiceId}/preview`)}
+                        onClick={() => router.push(`/erp/invoices/${p.invoiceId}`)}
                         className="p-1.5 rounded-lg hover:bg-black/5 text-[#CC5833] font-bold transition-all inline-flex items-center gap-1 text-[11px] cursor-pointer"
                       >
-                        <span>View Invoice</span>
+                        <span>View Order</span>
                         <ArrowUpRight className="w-3.5 h-3.5" />
                       </button>
                     )}
@@ -163,7 +173,7 @@ export default function PaymentsClient({ initialPayments }: PaymentsClientProps)
 
               {filteredPayments.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-dark/40 font-mono">
+                  <td colSpan={8} className="py-12 text-center text-dark/40 font-mono">
                     No payment records found. Payments are recorded from invoice viewings.
                   </td>
                 </tr>

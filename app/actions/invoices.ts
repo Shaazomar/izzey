@@ -3,8 +3,20 @@
 import { revalidatePath } from 'next/cache';
 import prisma from '../../lib/prisma';
 import { InvoiceSchema, PaymentSchema } from '../../lib/validators';
-import { InvoiceStatus, PaymentStatus, PaymentMethod, Prisma } from '@prisma/client';
+import { InvoiceStatus, Prisma } from '@prisma/client';
 import { calcInvoiceTotals } from '../../lib/invoice';
+import { deriveInvoiceStatus, summarizePayments } from '../../lib/payment-status';
+import {
+  PaymentError,
+  confirmPaymentService,
+  ensurePublicTokenService,
+  failPaymentService,
+  getAdminPaymentView,
+  newPublicToken,
+  recordPaymentService,
+} from '../../lib/payment-service';
+import { getServerSession } from 'next-auth/next';
+import { authOptions } from '../../lib/auth';
 
 export async function generateInvoiceNumber(): Promise<string> {
   const currentYear = new Date().getFullYear();
@@ -62,7 +74,18 @@ function revalidateInvoice(id?: string) {
   }
 }
 
+/** Signed-in ERP user, or null. Payment changes require one. */
+async function getStaff(): Promise<{ name: string | null } | null> {
+  try {
+    const session = await getServerSession(authOptions);
+    return session ? { name: session.user?.name ?? session.user?.email ?? null } : null;
+  } catch {
+    return null;
+  }
+}
+
 function errorMessage(error: any, fallback: string): string {
+  if (error instanceof PaymentError) return error.message;
   if (error?.code === 'P2002') {
     return 'This invoice number already exists. Please choose a different one.';
   }
@@ -171,7 +194,9 @@ export async function createInvoice(data: any) {
             issueDate: validatedData.issueDate,
             toDate: validatedData.dateType === 'CONTRACT_PERIOD' ? validatedData.toDate : null,
             dueDate: validatedData.dueDate,
-            status: validatedData.status,
+            // A new invoice has no payments, so it can never start as PAID / PARTIALLY_PAID.
+            status: deriveInvoiceStatus(validatedData.status, summarizePayments(totals.grandTotal, [], validatedData.currency)) as any,
+            publicToken: newPublicToken(),
             subtotal: totals.netTotal,
             vatAmount: totals.vat,
             grandTotal: totals.grandTotal,
@@ -200,11 +225,14 @@ export async function updateInvoice(id: string, data: any) {
 
     const invoice = await prisma.$transaction(
       async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
         const existing = await tx.invoice.findUnique({
           where: { id },
-          select: { id: true, invoiceNumber: true, updatedAt: true },
+          select: { id: true, invoiceNumber: true, updatedAt: true, currency: true, payments: { select: { amount: true, status: true } } },
         });
         if (!existing) throw new Error('Invoice not found. It may have been deleted.');
+        // Paid amount and status always come from the confirmed payment records, never from the form.
+        const paySummary = summarizePayments(totals.grandTotal, existing.payments, validatedData.currency ?? existing.currency);
 
         // Stale-write protection: refuse to overwrite a version the user has not seen.
         if (
@@ -237,7 +265,8 @@ export async function updateInvoice(id: string, data: any) {
             issueDate: validatedData.issueDate,
             toDate: validatedData.dateType === 'CONTRACT_PERIOD' ? validatedData.toDate : null,
             dueDate: validatedData.dueDate,
-            status: validatedData.status,
+            status: deriveInvoiceStatus(validatedData.status, paySummary) as any,
+            amountPaid: paySummary.paid,
             subtotal: totals.netTotal,
             vatAmount: totals.vat,
             grandTotal: totals.grandTotal,
@@ -261,83 +290,84 @@ export async function updateInvoice(id: string, data: any) {
 
 export async function recordPayment(data: any) {
   try {
-    const validatedData = PaymentSchema.parse(data);
+    const staff = await getStaff();
+    if (!staff) return { success: false, error: 'You must be signed in to record payments.' };
 
-    const payment = await prisma.$transaction(
-      async (tx) => {
-        // 1. Fetch current invoice details
-        const invoice = await tx.invoice.findUnique({
-          where: { id: validatedData.invoiceId },
-          select: { grandTotal: true, amountPaid: true },
-        });
-
-        if (!invoice) {
-          throw new Error('Invoice not found.');
-        }
-
-        // 2. Create Payment
-        const p = await tx.payment.create({
-          data: {
-            invoiceId: validatedData.invoiceId,
-            amount: validatedData.amount,
-            paymentDate: validatedData.paymentDate,
-            paymentMethod: validatedData.paymentMethod,
-            status: PaymentStatus.PAID,
-            notes: validatedData.notes,
-          },
-        });
-
-        // 3. Update Invoice payment amounts
-        const newAmountPaid = Number(invoice.amountPaid) + validatedData.amount;
-        const total = Number(invoice.grandTotal);
-        
-        let newStatus: InvoiceStatus = InvoiceStatus.PARTIALLY_PAID;
-        if (newAmountPaid >= total) {
-          newStatus = InvoiceStatus.PAID;
-        }
-
-        await tx.invoice.update({
-          where: { id: validatedData.invoiceId },
-          data: {
-            amountPaid: newAmountPaid,
-            status: newStatus,
-          },
-        });
-
-        return p;
-      },
-      { timeout: 15000 }
-    );
-
-    try {
-      revalidatePath('/erp/invoices');
-      revalidatePath(`/erp/invoices/${validatedData.invoiceId}`);
-      revalidatePath(`/erp/invoices/${validatedData.invoiceId}/preview`);
-      revalidatePath('/erp');
-    } catch (e) {
-      console.warn('revalidatePath error ignored:', e);
-    }
-    return { success: true, data: payment };
+    const { payment, summary } = await recordPaymentService(data, staff.name);
+    revalidateInvoice(payment.invoiceId);
+    return { success: true, data: serialize(payment), summary };
   } catch (error: any) {
     console.error('Error recording payment:', error);
-    return { success: false, error: error?.errors?.[0]?.message || error?.message || 'Failed to record payment.' };
+    return { success: false, error: errorMessage(error, 'Failed to record payment.') };
+  }
+}
+
+/** Verifies a pending payment as received: this is what turns an order into "Advance Paid" / "Fully Paid". */
+export async function confirmPayment(paymentId: string, reference?: string | null) {
+  try {
+    const staff = await getStaff();
+    if (!staff) return { success: false, error: 'You must be signed in to confirm payments.' };
+    const { payment, summary } = await confirmPaymentService(paymentId, { reference, actorName: staff.name });
+    revalidateInvoice(payment.invoiceId);
+    return { success: true, data: serialize(payment), summary };
+  } catch (error: any) {
+    console.error('Error confirming payment:', error);
+    return { success: false, error: errorMessage(error, 'Failed to confirm payment.') };
+  }
+}
+
+export async function failPayment(paymentId: string) {
+  try {
+    const staff = await getStaff();
+    if (!staff) return { success: false, error: 'You must be signed in to update payments.' };
+    const { payment, summary } = await failPaymentService(paymentId);
+    revalidateInvoice(payment.invoiceId);
+    return { success: true, data: serialize(payment), summary };
+  } catch (error: any) {
+    console.error('Error failing payment:', error);
+    return { success: false, error: errorMessage(error, 'Failed to update payment.') };
+  }
+}
+
+/** Payment history + totals for the admin order page (same numbers the customer sees). */
+export async function getInvoicePaymentView(invoiceId: string) {
+  try {
+    const view = await getAdminPaymentView(invoiceId);
+    return view ? { success: true, data: serialize(view) } : { success: false, error: 'Invoice not found.' };
+  } catch (error: any) {
+    return { success: false, error: error?.message || 'Failed to load payment details.' };
+  }
+}
+
+/** Returns (creating it if needed) the secret customer-facing path for an order. `rotate` invalidates the old link. */
+export async function ensureInvoicePublicLink(invoiceId: string, rotate = false) {
+  try {
+    const staff = await getStaff();
+    if (!staff) return { success: false, error: 'You must be signed in.' };
+    const token = await ensurePublicTokenService(invoiceId, rotate);
+    revalidateInvoice(invoiceId);
+    return { success: true, path: `/order/${token}` };
+  } catch (error: any) {
+    return { success: false, error: errorMessage(error, 'Failed to create the customer link.') };
   }
 }
 
 export async function updateInvoiceStatus(id: string, status: InvoiceStatus) {
   try {
+    // PAID / PARTIALLY_PAID are results of confirmed payments and cannot be set by hand.
+    const current = await prisma.invoice.findUnique({
+      where: { id },
+      select: { grandTotal: true, currency: true, payments: { select: { amount: true, status: true } } },
+    });
+    if (!current) return { success: false, error: 'Invoice not found.' };
+    const derived = deriveInvoiceStatus(status, summarizePayments(current.grandTotal.toString(), current.payments, current.currency));
+
     const invoice = await prisma.invoice.update({
       where: { id },
-      data: { status },
+      data: { status: derived as any },
       include: INVOICE_INCLUDE,
     });
-    try {
-      revalidatePath('/erp/invoices');
-      revalidatePath(`/erp/invoices/${id}`);
-      revalidatePath(`/erp/invoices/${id}/preview`);
-    } catch (e) {
-      console.warn('revalidatePath error ignored:', e);
-    }
+    revalidateInvoice(id);
     return { success: true, data: serialize(invoice) };
   } catch (error: any) {
     console.error('Error updating status:', error);

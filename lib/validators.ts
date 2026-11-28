@@ -134,6 +134,13 @@ export const PaymentSchema = z.object({
   amount: z.number().positive('Amount must be positive'),
   paymentDate: z.coerce.date().default(() => new Date()),
   paymentMethod: z.nativeEnum(PaymentMethod).default(PaymentMethod.BANK_TRANSFER),
+  /**
+   * PAID    = money received and verified (counts towards the balance).
+   * PENDING = payment initiated / announced but NOT yet verified (does not count until confirmed).
+   */
+  status: z.enum(['PAID', 'PENDING']).default('PAID'),
+  /** Transaction / bank reference. */
+  reference: z.string().trim().max(120, 'Reference must be 120 characters or fewer.').optional().nullable(),
   notes: z.string().optional().nullable(),
 });
 
