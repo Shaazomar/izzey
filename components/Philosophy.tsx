@@ -5,14 +5,14 @@ import Image from 'next/image';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useLanguage } from '../lib/LanguageContext';
-import { Check, Users, ShieldAlert, Star, Award } from 'lucide-react';
+import { Check, MessageCircle, MapPin } from 'lucide-react';
 
 if (typeof window !== 'undefined') {
   gsap.registerPlugin(ScrollTrigger);
 }
 
 export default function Philosophy() {
-  const { t } = useLanguage();
+  const { t, anchor } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -88,7 +88,7 @@ export default function Philosophy() {
 
           {/* About Us Link */}
           <a 
-            href="#book"
+            href={anchor('book')}
             className="magnetic-btn self-start bg-brandBlue hover:bg-brandBlueDark text-white px-8 py-4 rounded-full text-base font-extrabold shadow-lg shadow-brandBlue/10 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300"
           >
             {t('whyBtnAbout')} &rarr;
@@ -119,22 +119,22 @@ export default function Philosophy() {
           {/* Badge 1: Happy Customers */}
           <div className="absolute top-6 left-[-10px] sm:left-4 md:left-8 bg-white border border-slate-100/80 px-6 py-4 rounded-2xl shadow-xl flex items-center gap-3.5 hover:-translate-y-1 transition-transform duration-300 pointer-events-auto">
             <div className="w-10 h-10 rounded-xl bg-blue-50 text-brandBlueLight flex items-center justify-center shrink-0">
-              <Users className="w-5 h-5" />
+              <MessageCircle className="w-5 h-5" />
             </div>
             <div className="flex flex-col text-left">
-              <span className="font-body font-black text-lg text-brandBlue leading-tight">500+</span>
-              <span className="font-body text-xs font-bold text-slate-500">{t('whyStatsCustomers')}</span>
+              <span className="font-body font-black text-lg text-brandBlue leading-tight">{t('tbBig1')}</span>
+              <span className="font-body text-xs font-bold text-slate-500">{t('tbLabel1')}</span>
             </div>
           </div>
 
           {/* Badge 2: Years of Experience */}
           <div className="absolute bottom-6 right-[-10px] sm:right-4 md:right-8 bg-white border border-slate-100/80 px-6 py-4 rounded-2xl shadow-xl flex items-center gap-3.5 hover:-translate-y-1 transition-transform duration-300 pointer-events-auto">
             <div className="w-10 h-10 rounded-xl bg-blue-50 text-brandBlueLight flex items-center justify-center shrink-0">
-              <Award className="w-5 h-5" />
+              <MapPin className="w-5 h-5" />
             </div>
             <div className="flex flex-col text-left">
-              <span className="font-body font-black text-lg text-brandBlue leading-tight">5+</span>
-              <span className="font-body text-xs font-bold text-slate-500">{t('whyStatsExp')}</span>
+              <span className="font-body font-black text-lg text-brandBlue leading-tight">{t('tbBig2')}</span>
+              <span className="font-body text-xs font-bold text-slate-500">{t('tbLabel2')}</span>
             </div>
           </div>
 

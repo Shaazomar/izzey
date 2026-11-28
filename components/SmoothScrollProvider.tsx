@@ -11,6 +11,8 @@ if (typeof window !== 'undefined') {
 
 export default function SmoothScrollProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
+    // Respect "reduce motion": use the browser's native scrolling.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     const lenis = new Lenis({
       duration: 1.2,
