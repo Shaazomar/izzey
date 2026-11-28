@@ -9,7 +9,8 @@ import { Menu, X, ArrowRight } from 'lucide-react';
 
 export default function Navbar() {
   const navRef = useRef<HTMLElement>(null);
-  const { t, lang, toggleLanguage } = useLanguage();
+  const { t, lang, otherLangHref, rememberLang, home, anchor } = useLanguage();
+  const otherLang = lang === 'de' ? 'en' : 'de';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useLayoutEffect(() => {
@@ -47,7 +48,7 @@ export default function Navbar() {
         className="pointer-events-auto flex items-center justify-between px-5 py-2 md:py-2.5 rounded-[1.5rem] w-full max-w-6xl transition-all duration-300 bg-white/85 backdrop-blur-md border border-slate-200/40 shadow-sm text-slate-800 font-medium"
       >
         {/* Logo */}
-        <a href="#home" className="flex items-center gap-2 magnetic-link">
+        <a href={home} className="flex items-center gap-2 magnetic-link" aria-label="Izzey clean & move">
           <Image 
             src="/logo.png" 
             alt="Izzey Clean & Move" 
@@ -60,28 +61,32 @@ export default function Navbar() {
         
         {/* Desktop Navigation Links */}
         <div className="hidden lg:flex items-center gap-6 xl:gap-8 font-body font-semibold text-[14px] xl:text-[15px] text-slate-700">
-          <a href="#home" className="hover:text-brandBlueLight transition-colors duration-200">{t('navHome')}</a>
-          <a href="#services" className="hover:text-brandBlueLight transition-colors duration-200">{t('navServices')}</a>
-          <a href="#about" className="hover:text-brandBlueLight transition-colors duration-200">{t('navAbout')}</a>
-          <a href="#why-choose-us" className="hover:text-brandBlueLight transition-colors duration-200">{t('navWhyChooseUs')}</a>
-          <a href="#book" className="hover:text-brandBlueLight transition-colors duration-200">{t('navContact')}</a>
+          <a href={anchor('home')} className="hover:text-brandBlueLight transition-colors duration-200">{t('navHome')}</a>
+          <a href={anchor('services')} className="hover:text-brandBlueLight transition-colors duration-200">{t('navServices')}</a>
+          <a href={anchor('about')} className="hover:text-brandBlueLight transition-colors duration-200">{t('navAbout')}</a>
+          <a href={anchor('why-choose-us')} className="hover:text-brandBlueLight transition-colors duration-200">{t('navWhyChooseUs')}</a>
+          <a href={anchor('book')} className="hover:text-brandBlueLight transition-colors duration-200">{t('navContact')}</a>
         </div>
 
         {/* Right Actions */}
         <div className="flex items-center gap-4">
-          {/* Language Switcher */}
-          <button 
-            onClick={toggleLanguage}
+          {/* Language Switcher: separate URLs (de at /, en at /en); the choice is remembered */}
+          <a
+            href={otherLangHref}
+            hrefLang={otherLang}
+            onClick={() => rememberLang(otherLang)}
+            data-testid="lang-switch"
+            aria-label={lang === 'de' ? 'Switch to English' : 'Auf Deutsch wechseln'}
             className="font-mono text-xs font-extrabold tracking-widest text-slate-500 hover:text-brandBlue transition-colors flex items-center gap-1 px-2 py-1 rounded"
           >
-            <span className={lang === 'en' ? 'text-brandBlue font-black' : ''}>EN</span>
-            <span className="opacity-30">|</span>
             <span className={lang === 'de' ? 'text-brandBlue font-black' : ''}>DE</span>
-          </button>
-          
+            <span className="opacity-30">|</span>
+            <span className={lang === 'en' ? 'text-brandBlue font-black' : ''}>EN</span>
+          </a>
+
           {/* CTA Button */}
           <a 
-            href="#book" 
+            href={anchor('book')} 
             className="magnetic-btn bg-brandBlue hover:bg-brandBlueDark text-white px-4 py-2 md:px-5 md:py-2.5 rounded-full text-xs md:text-sm font-extrabold tracking-wide hidden md:flex items-center gap-2 group shadow-sm hover:shadow-md transition-all duration-300"
           >
             <span>{t('ctaBtn')}</span>
@@ -104,35 +109,35 @@ export default function Navbar() {
         <div className="fixed inset-0 top-[68px] bg-white z-[99] lg:hidden flex flex-col px-6 py-8 pointer-events-auto border-t border-slate-100 shadow-xl animate-fade-in">
           <div className="flex flex-col gap-6 font-body font-bold text-lg text-slate-800">
             <a 
-              href="#home" 
+              href={anchor('home')} 
               onClick={() => setMobileMenuOpen(false)}
               className="hover:text-brandBlueLight py-2 border-b border-slate-50"
             >
               {t('navHome')}
             </a>
             <a 
-              href="#services" 
+              href={anchor('services')} 
               onClick={() => setMobileMenuOpen(false)}
               className="hover:text-brandBlueLight py-2 border-b border-slate-50"
             >
               {t('navServices')}
             </a>
             <a 
-              href="#about" 
+              href={anchor('about')} 
               onClick={() => setMobileMenuOpen(false)}
               className="hover:text-brandBlueLight py-2 border-b border-slate-50"
             >
               {t('navAbout')}
             </a>
             <a 
-              href="#why-choose-us" 
+              href={anchor('why-choose-us')} 
               onClick={() => setMobileMenuOpen(false)}
               className="hover:text-brandBlueLight py-2 border-b border-slate-50"
             >
               {t('navWhyChooseUs')}
             </a>
             <a 
-              href="#book" 
+              href={anchor('book')} 
               onClick={() => setMobileMenuOpen(false)}
               className="hover:text-brandBlueLight py-2 border-b border-slate-50"
             >
@@ -141,7 +146,7 @@ export default function Navbar() {
           </div>
 
           <a 
-            href="#book" 
+            href={anchor('book')} 
             onClick={() => setMobileMenuOpen(false)}
             className="w-full bg-brandBlue text-white py-4 rounded-full font-bold flex items-center justify-center gap-2 mt-8 text-center"
           >

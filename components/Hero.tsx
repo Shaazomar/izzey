@@ -4,22 +4,21 @@ import React, { useLayoutEffect, useRef } from 'react';
 import Image from 'next/image';
 import { gsap } from 'gsap';
 import { useLanguage } from '../lib/LanguageContext';
-import { ArrowRight, FileText, Shield, Leaf, Check, Phone } from 'lucide-react';
+import { FileText, Check, Phone, MapPin, Clock } from 'lucide-react';
+import { CONTACT, whatsappUrl } from '../lib/site-config';
+import TrackedLink from './TrackedLink';
+import { WhatsAppIcon } from './WhatsAppFloat';
 
 export default function Hero() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const { t } = useLanguage();
+  const { t, lang, anchor } = useLanguage();
 
+  // Headline, description and CTAs are plain, immediately visible HTML. Only the decorative image
+  // fades in, and not at all when the visitor prefers reduced motion.
   useLayoutEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let ctx = gsap.context(() => {
-      const elems = gsap.utils.toArray('.hero-anim');
-      gsap.fromTo(elems, 
-        { y: 30, opacity: 0 },
-        { 
-          y: 0, opacity: 1, stagger: 0.1, duration: 0.8, 
-          ease: 'power3.out', delay: 0.1
-        }
-      );
+      gsap.fromTo('.hero-deco', { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: 'power3.out' });
     }, containerRef);
     return () => ctx.revert();
   }, []);
@@ -40,7 +39,7 @@ export default function Hero() {
         <div className="lg:col-span-7 flex flex-col items-start text-left">
           
           {/* Badge */}
-          <div className="hero-anim inline-flex items-center gap-2 bg-blue-50 border border-blue-100 px-4 py-1.5 rounded-full mb-6 shadow-sm">
+          <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-100 px-4 py-1.5 rounded-full mb-6 shadow-sm">
             <span className="w-2 h-2 rounded-full bg-brandBlueLight animate-pulse"></span>
             <span className="font-body font-bold text-xs uppercase tracking-wider text-brandBlue">
               {t('heroBadge')}
@@ -49,28 +48,32 @@ export default function Hero() {
 
           {/* Heading */}
           <h1 
-            className="hero-anim font-body font-extrabold text-[2.75rem] md:text-5xl lg:text-6xl xl:text-7xl leading-[1.1] tracking-tight text-slate-900 mb-6"
+            className="font-body font-extrabold text-[2.75rem] md:text-5xl lg:text-6xl xl:text-7xl leading-[1.1] tracking-tight text-slate-900 mb-6"
             dangerouslySetInnerHTML={{ __html: t('heroTitleRedesign') }}
           />
           
           {/* Subtitle */}
-          <p className="hero-anim font-body font-medium text-lg md:text-xl text-slate-600 max-w-xl leading-relaxed mb-8">
+          <p className="font-body font-medium text-lg md:text-xl text-slate-600 max-w-xl leading-relaxed mb-8">
             {t('heroSubRedesign')}
           </p>
 
           {/* Actions */}
-          <div className="hero-anim flex flex-col sm:flex-row gap-4 w-full sm:w-auto mb-12">
-            <a 
-              href="#services" 
-              className="magnetic-btn bg-brandBlue hover:bg-brandBlueDark text-white px-8 py-4 rounded-full text-base font-extrabold flex items-center justify-center gap-2 shadow-lg shadow-brandBlue/10 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300"
+          <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto mb-12">
+            <TrackedLink
+              href={whatsappUrl(lang)}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="hero-whatsapp"
+              eventParams={{ content_name: 'whatsapp_hero' }}
+              className="bg-[#25D366] hover:bg-[#1ebe5a] text-white px-8 py-4 rounded-full text-base font-extrabold flex items-center justify-center gap-2.5 shadow-lg shadow-black/10 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300"
             >
-              <span>{t('heroBtnServices')}</span>
-              <ArrowRight className="w-5 h-5" />
-            </a>
-            
-            <a 
-              href="#book" 
-              className="magnetic-btn bg-white hover:bg-slate-50 border border-slate-200/80 text-slate-700 px-8 py-4 rounded-full text-base font-extrabold flex items-center justify-center gap-2 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300"
+              <WhatsAppIcon className="w-6 h-6" />
+              <span>{t('heroBtnWhatsApp')}</span>
+            </TrackedLink>
+
+            <a
+              href={anchor('book')}
+              className="bg-white hover:bg-slate-50 border border-slate-200/80 text-slate-700 px-8 py-4 rounded-full text-base font-extrabold flex items-center justify-center gap-2 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300"
             >
               <FileText className="w-5 h-5 text-brandBlueLight" />
               <span>{t('heroBtnQuote')}</span>
@@ -78,7 +81,7 @@ export default function Hero() {
           </div>
 
           {/* Trust indicators */}
-          <div className="hero-anim grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-slate-200/60 pt-6 w-full max-w-2xl">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-slate-200/60 pt-6 w-full max-w-2xl">
             <div className="flex items-center gap-2 text-slate-700">
               <div className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-50 text-brandBlueLight">
                 <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -87,22 +90,22 @@ export default function Hero() {
             </div>
             <div className="flex items-center gap-2 text-slate-700">
               <div className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-50 text-brandBlueLight">
-                <Leaf className="w-3.5 h-3.5 stroke-[3]" />
+                <Clock className="w-3.5 h-3.5 stroke-[3]" />
               </div>
-              <span className="font-body text-sm font-bold text-slate-800">{t('heroEco')}</span>
+              <span className="font-body text-sm font-bold text-slate-800">{t('heroTrust2')}</span>
             </div>
             <div className="flex items-center gap-2 text-slate-700">
               <div className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-50 text-brandBlueLight">
-                <Shield className="w-3.5 h-3.5 stroke-[3]" />
+                <MapPin className="w-3.5 h-3.5 stroke-[3]" />
               </div>
-              <span className="font-body text-sm font-bold text-slate-800">{t('heroSatisfaction')}</span>
+              <span className="font-body text-sm font-bold text-slate-800">{t('heroTrust3')}</span>
             </div>
           </div>
 
         </div>
 
         {/* Right Column: Image Content */}
-        <div className="lg:col-span-5 relative w-full flex justify-center hero-anim mt-8 lg:mt-0">
+        <div className="lg:col-span-5 relative w-full flex justify-center hero-deco mt-8 lg:mt-0">
           
           {/* Main Rounded Image Container */}
           <div className="relative w-full max-w-[480px] lg:max-w-full aspect-[4/3] sm:aspect-[4/3] md:aspect-[4/3] lg:aspect-[1.1] rounded-[2.5rem] bg-gradient-to-tr from-blue-50 to-blue-100/50 p-4 border border-blue-100 shadow-sm overflow-hidden flex items-end justify-center">
@@ -123,8 +126,9 @@ export default function Hero() {
           </div>
 
           {/* Floating Call Badge */}
-          <a
-            href="tel:+4917621709991"
+          <TrackedLink
+            href={`tel:${CONTACT.phoneTel}`}
+            eventParams={{ content_name: 'phone_hero' }}
             className="absolute bottom-6 -right-2 sm:right-6 md:right-8 bg-white border border-slate-100 p-4 rounded-[1.75rem] shadow-xl flex items-center gap-4 hover:-translate-y-1 transition-transform duration-300 group z-20 pointer-events-auto"
           >
             <div className="w-12 h-12 rounded-full bg-blue-50 text-brandBlueLight flex items-center justify-center group-hover:bg-brandBlue group-hover:text-white transition-colors duration-300">
@@ -135,10 +139,10 @@ export default function Hero() {
                 {t('heroCallUs')}
               </span>
               <span className="font-body text-sm md:text-base font-black text-brandBlue">
-                +49 176 2170 9991
+                {CONTACT.phoneDisplay}
               </span>
             </div>
-          </a>
+          </TrackedLink>
 
         </div>
 

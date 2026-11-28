@@ -4,14 +4,17 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useLanguage } from '../lib/LanguageContext';
-import { PhoneCall, ArrowRight } from 'lucide-react';
+import { PhoneCall } from 'lucide-react';
+import { whatsappUrl } from '../lib/site-config';
+import TrackedLink from './TrackedLink';
+import { WhatsAppIcon } from './WhatsAppFloat';
 
 if (typeof window !== 'undefined') {
   gsap.registerPlugin(ScrollTrigger);
 }
 
 export default function Protocol() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -58,13 +61,16 @@ export default function Protocol() {
 
         {/* Right Side: CTA Button */}
         <div className="shrink-0 relative z-10 w-full md:w-auto flex justify-center">
-          <a 
-            href="#book"
-            className="magnetic-btn w-full sm:w-auto bg-white hover:bg-slate-50 text-brandBlue px-8 py-4 rounded-full text-base font-extrabold flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transition-all duration-300"
+          <TrackedLink
+            href={whatsappUrl(lang)}
+            target="_blank"
+            rel="noopener noreferrer"
+            eventParams={{ content_name: 'whatsapp_cta_band' }}
+            className="w-full sm:w-auto bg-white hover:bg-slate-50 text-brandBlue px-8 py-4 rounded-full text-base font-extrabold flex items-center justify-center gap-2.5 shadow-lg hover:shadow-xl transition-all duration-300"
           >
-            <span>{t('ctaBtn')}</span>
-            <ArrowRight className="w-5 h-5 transition-transform duration-200 group-hover:translate-x-1" />
-          </a>
+            <WhatsAppIcon className="w-6 h-6 text-[#25D366]" />
+            <span>{t('heroBtnWhatsApp')}</span>
+          </TrackedLink>
         </div>
 
       </div>

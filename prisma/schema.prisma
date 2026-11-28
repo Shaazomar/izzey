@@ -236,18 +236,22 @@ model SystemSetting {
 }
 
 model Enquiry {
-  id        String        @id @default(uuid())
-  name      String
-  email     String
-  phone     String
-  address   String
-  service   String
-  date      String
-  time      String
-  status    EnquiryStatus @default(PENDING)
-  notes     String?
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  id           String        @id @default(uuid())
+  name         String
+  email        String
+  phone        String
+  address      String
+  service      String
+  date         String
+  time         String
+  status       EnquiryStatus @default(PENDING)
+  propertySize String?
+  /// When the visitor ticked the privacy consent box on the website form.
+  consentAt    DateTime?
+  language     String?
+  notes        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 }
 
 enum Role {
