@@ -5,6 +5,8 @@ import {
   Landmark, Search, Banknote, CreditCard, DollarSign, Calendar, ArrowUpRight 
 } from 'lucide-react';
 import StatusBadge from '@/components/erp/StatusBadge';
+import Link from 'next/link';
+import { PAYMENT_METHODS } from '@/lib/payment-methods';
 import { useRouter } from 'next/navigation';
 
 interface PaymentsClientProps {
@@ -52,6 +54,9 @@ export default function PaymentsClient({ initialPayments }: PaymentsClientProps)
           <h1 className="font-heading font-black text-2xl text-[#2E4036]">Financial Payments Ledger</h1>
           <p className="text-xs text-dark/60 font-mono">Track recorded payment receipts across all client invoices.</p>
         </div>
+        <Link href="/erp/payments/outstanding" className="self-start px-4 py-2 rounded-xl bg-[#2E4036] hover:bg-[#1E2E25] text-white text-xs font-bold">
+          Outstanding report &amp; customer ledgers
+        </Link>
       </div>
 
       {/* Summary Stat Cards */}
@@ -102,10 +107,9 @@ export default function PaymentsClient({ initialPayments }: PaymentsClientProps)
               className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
             >
               <option value="ALL">All Methods</option>
-              <option value="BANK_TRANSFER">Bank Transfer</option>
-              <option value="CASH">Cash</option>
-              <option value="CARD">Card</option>
-              <option value="ONLINE">Online</option>
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m.value} value={m.value}>{m.label}</option>
+              ))}
             </select>
           </div>
         </div>

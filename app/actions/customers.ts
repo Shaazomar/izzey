@@ -151,6 +151,11 @@ export async function updateCustomer(id: string, data: any) {
 
 export async function deleteCustomer(id: string) {
   try {
+    // Deleting a customer cascades to invoices and their payments.
+    const payments = await prisma.payment.count({ where: { status: { not: 'FAILED' }, invoice: { customerId: id } } });
+    if (payments > 0) {
+      return { success: false, error: 'This customer has recorded payments and cannot be deleted, because that would destroy the payment history.' };
+    }
     await prisma.customer.delete({
       where: { id },
     });

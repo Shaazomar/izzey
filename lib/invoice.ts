@@ -1,6 +1,6 @@
 // Single source of truth for invoice data shape, totals and document mapping.
 // Pure module: safe to import from server actions, server components and client components.
-import type { DocumentData } from '@/components/document/BaseTemplate';
+import type { DocumentData, DocumentPayment } from '@/components/document/BaseTemplate';
 
 export type InvoiceLanguage = 'de' | 'en' | 'both';
 export type InvoiceDateType = 'SINGLE_DATE' | 'CONTRACT_PERIOD';
@@ -35,6 +35,8 @@ export interface InvoiceItemValues {
 }
 
 export interface InvoiceFormValues {
+  /** Money actually received (confirmed payments only), oldest first. Printed on the invoice; never sent back on save. */
+  payments: DocumentPayment[];
   invoiceNumber: string;
   reference: string;
   customerId: string;
@@ -118,6 +120,14 @@ const toDay = (d: any): string => {
 
 const str = (v: any) => (v == null ? '' : String(v));
 
+/** Only PAID rows are printed: pending and failed payments never reduce the balance due. */
+export function confirmedPayments(rows: any[] | null | undefined): DocumentPayment[] {
+  return (rows || [])
+    .filter((p) => p.status === 'PAID')
+    .sort((a, b) => toDay(a.paymentDate).localeCompare(toDay(b.paymentDate)) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
+    .map((p) => ({ date: toDay(p.paymentDate), amount: Number(p.amount), method: str(p.paymentMethod), reference: p.reference || null }));
+}
+
 /** Builds editable form values from a saved invoice (with customer + items included). */
 export function invoiceToFormValues(invoice: any, companyDefaults: CompanyDetails = DEFAULT_COMPANY): InvoiceFormValues {
   const cust = invoice?.customer || {};
@@ -126,6 +136,7 @@ export function invoiceToFormValues(invoice: any, companyDefaults: CompanyDetail
   const customerAddress = cust.address ? `${cust.address}${cust.city ? `\n${cust.city}${cust.country ? `, ${cust.country}` : ''}` : ''}` : '';
 
   return {
+    payments: confirmedPayments(invoice?.payments),
     invoiceNumber: str(invoice?.invoiceNumber),
     reference: str(invoice?.reference),
     customerId: str(invoice?.customerId),
@@ -216,6 +227,7 @@ export function formValuesToDocumentData(v: InvoiceFormValues): DocumentData {
     discount: totals.discount,
     vat: totals.vat,
     total: totals.grandTotal,
+    payments: v.payments || [],
   };
 }
 

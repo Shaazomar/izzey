@@ -14,6 +14,8 @@ import {
   getAdminPaymentView,
   newPublicToken,
   recordPaymentService,
+  recordPaymentTx,
+  resolveInvoiceStatus,
 } from '../../lib/payment-service';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '../../lib/auth';
@@ -170,9 +172,22 @@ function optionalFields(v: any) {
   };
 }
 
+/**
+ * Books the advances entered on the invoice form, inside the same transaction as the invoice itself: either the
+ * invoice and all advances are saved, or nothing is.
+ */
+async function bookAdvances(tx: Prisma.TransactionClient, invoiceId: string, advances: any[], actorName: string | null) {
+  for (const a of advances) {
+    await recordPaymentTx(tx, PaymentSchema.parse({ ...a, invoiceId, status: 'PAID' }), actorName);
+  }
+}
+
 export async function createInvoice(data: any) {
   try {
     const validatedData = InvoiceSchema.parse(data);
+    const advances = validatedData.advancePayments ?? [];
+    const staff = advances.length ? await getStaff() : null;
+    if (advances.length && !staff) return { success: false, error: 'You must be signed in to record payments.' };
     const { totals, itemsData } = buildItemsAndTotals(validatedData.items);
 
     const invoice = await prisma.$transaction(
@@ -185,7 +200,7 @@ export async function createInvoice(data: any) {
           invoiceNumber = await generateInvoiceNumber();
         }
 
-        return tx.invoice.create({
+        const created = await tx.invoice.create({
           data: {
             invoiceNumber,
             quotationId: validatedData.quotationId,
@@ -206,21 +221,27 @@ export async function createInvoice(data: any) {
           },
           include: INVOICE_INCLUDE,
         });
+        if (!advances.length) return created;
+        await bookAdvances(tx, created.id, advances, staff!.name);
+        return tx.invoice.findUniqueOrThrow({ where: { id: created.id }, include: INVOICE_INCLUDE });
       },
-      { timeout: 15000 }
+      { timeout: 20000 }
     );
 
     revalidateInvoice(invoice.id);
     return { success: true, data: serialize(invoice) };
   } catch (error: any) {
     console.error('Error creating invoice:', error);
-    return { success: false, error: errorMessage(error, 'Failed to create invoice.') };
+    return { success: false, error: errorMessage(error, 'Failed to create invoice.'), code: error instanceof PaymentError ? error.code : undefined };
   }
 }
 
 export async function updateInvoice(id: string, data: any) {
   try {
     const validatedData = InvoiceSchema.parse(data);
+    const advances = validatedData.advancePayments ?? [];
+    const staff = advances.length ? await getStaff() : null;
+    if (advances.length && !staff) return { success: false, error: 'You must be signed in to record payments.' };
     const { totals, itemsData } = buildItemsAndTotals(validatedData.items);
 
     const invoice = await prisma.$transaction(
@@ -228,7 +249,7 @@ export async function updateInvoice(id: string, data: any) {
         await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
         const existing = await tx.invoice.findUnique({
           where: { id },
-          select: { id: true, invoiceNumber: true, updatedAt: true, currency: true, payments: { select: { amount: true, status: true } } },
+          select: { id: true, invoiceNumber: true, updatedAt: true, currency: true, status: true, customerId: true, payments: { select: { amount: true, status: true } } },
         });
         if (!existing) throw new Error('Invoice not found. It may have been deleted.');
         // Paid amount and status always come from the confirmed payment records, never from the form.
@@ -240,6 +261,19 @@ export async function updateInvoice(id: string, data: any) {
           new Date(validatedData.expectedUpdatedAt).getTime() !== existing.updatedAt.getTime()
         ) {
           throw new Error('This invoice was changed elsewhere since you opened it. Close the editor and reopen it to load the latest version.');
+        }
+
+        // Money already booked on this invoice limits what an edit may change.
+        if (existing.payments.some((p) => p.status !== 'FAILED')) {
+          if (validatedData.customerId !== existing.customerId) {
+            throw new Error('This invoice has payments recorded, so it cannot be moved to another customer.');
+          }
+          if (validatedData.currency && validatedData.currency !== existing.currency) {
+            throw new Error('This invoice has payments recorded, so its currency cannot be changed.');
+          }
+          if (Math.round(totals.grandTotal * 100) < Math.round(paySummary.paid * 100)) {
+            throw new Error(`The new total (${totals.grandTotal.toFixed(2)}) is lower than the ${paySummary.paid.toFixed(2)} already received.`);
+          }
         }
 
         // Uniqueness: the new number must not belong to any OTHER invoice.
@@ -255,7 +289,7 @@ export async function updateInvoice(id: string, data: any) {
         await tx.invoiceItem.deleteMany({ where: { invoiceId: id } });
 
         // Same row is updated in place (never re-created), so payments, jobs and the quotation link are preserved.
-        return tx.invoice.update({
+        const updated = await tx.invoice.update({
           where: { id },
           data: {
             invoiceNumber: newNumber,
@@ -265,8 +299,9 @@ export async function updateInvoice(id: string, data: any) {
             issueDate: validatedData.issueDate,
             toDate: validatedData.dateType === 'CONTRACT_PERIOD' ? validatedData.toDate : null,
             dueDate: validatedData.dueDate,
-            status: deriveInvoiceStatus(validatedData.status, paySummary) as any,
-            amountPaid: paySummary.paid,
+            status: resolveInvoiceStatus(existing.status, validatedData.status, existing.payments.length, paySummary) as any,
+            // legacy rows without payment records keep their stored value
+            amountPaid: existing.payments.length ? paySummary.paid : undefined,
             subtotal: totals.netTotal,
             vatAmount: totals.vat,
             grandTotal: totals.grandTotal,
@@ -276,15 +311,18 @@ export async function updateInvoice(id: string, data: any) {
           },
           include: INVOICE_INCLUDE,
         });
+        if (!advances.length) return updated;
+        await bookAdvances(tx, id, advances, staff!.name);
+        return tx.invoice.findUniqueOrThrow({ where: { id }, include: INVOICE_INCLUDE });
       },
-      { timeout: 15000 }
+      { timeout: 20000 }
     );
 
     revalidateInvoice(id);
     return { success: true, data: serialize(invoice) };
   } catch (error: any) {
     console.error('Error updating invoice:', error);
-    return { success: false, error: errorMessage(error, 'Failed to update invoice.') };
+    return { success: false, error: errorMessage(error, 'Failed to update invoice.'), code: error instanceof PaymentError ? error.code : undefined };
   }
 }
 
@@ -298,7 +336,7 @@ export async function recordPayment(data: any) {
     return { success: true, data: serialize(payment), summary };
   } catch (error: any) {
     console.error('Error recording payment:', error);
-    return { success: false, error: errorMessage(error, 'Failed to record payment.') };
+    return { success: false, error: errorMessage(error, 'Failed to record payment.'), code: error instanceof PaymentError ? error.code : undefined };
   }
 }
 
@@ -357,10 +395,11 @@ export async function updateInvoiceStatus(id: string, status: InvoiceStatus) {
     // PAID / PARTIALLY_PAID are results of confirmed payments and cannot be set by hand.
     const current = await prisma.invoice.findUnique({
       where: { id },
-      select: { grandTotal: true, currency: true, payments: { select: { amount: true, status: true } } },
+      select: { status: true, grandTotal: true, currency: true, payments: { select: { amount: true, status: true } } },
     });
     if (!current) return { success: false, error: 'Invoice not found.' };
-    const derived = deriveInvoiceStatus(status, summarizePayments(current.grandTotal.toString(), current.payments, current.currency));
+    const summary = summarizePayments(current.grandTotal.toString(), current.payments, current.currency);
+    const derived = resolveInvoiceStatus(current.status, status, current.payments.length, summary);
 
     const invoice = await prisma.invoice.update({
       where: { id },
@@ -377,6 +416,11 @@ export async function updateInvoiceStatus(id: string, status: InvoiceStatus) {
 
 export async function deleteInvoice(id: string) {
   try {
+    // Deleting an invoice cascades to its payments, so money history would be destroyed.
+    const payments = await prisma.payment.count({ where: { invoiceId: id, status: { not: 'FAILED' } } });
+    if (payments > 0) {
+      return { success: false, error: 'This invoice has payments recorded and cannot be deleted. Set its status to CANCELLED instead, so the payment history is kept.' };
+    }
     await prisma.invoice.delete({
       where: { id },
     });

@@ -4,6 +4,7 @@ import CompanySection from './CompanySection';
 import ItemsTable from './ItemsTable';
 import Summary from './Summary';
 import Notes from './Notes';
+import PaymentDetails from './PaymentDetails';
 import Footer from './Footer';
 
 export interface DocumentItemData {
@@ -18,7 +19,16 @@ export interface DocumentItemData {
   total: number;
 }
 
+export interface DocumentPayment {
+  date: string;
+  amount: number;
+  method: string;
+  reference?: string | null;
+}
+
 export interface DocumentData {
+  /** Confirmed payments (advances) deducted from the grand total on invoices. */
+  payments?: DocumentPayment[];
   type: 'quotation' | 'invoice';
   number: string;
   reference?: string | null;
@@ -108,6 +118,9 @@ export default function BaseTemplate({ data }: BaseTemplateProps) {
         <div className="grid grid-cols-12 gap-4 items-start pt-1">
           <div className="col-span-7">
             <Notes notes={data.notes} language={language} />
+            {data.type === 'invoice' && (
+              <PaymentDetails payments={data.payments || []} currency={data.currency} language={language} />
+            )}
           </div>
           <div className="col-span-5 flex justify-end">
             <Summary
@@ -115,6 +128,7 @@ export default function BaseTemplate({ data }: BaseTemplateProps) {
               discount={data.discount}
               vat={data.vat}
               total={data.total}
+              payments={data.type === 'invoice' ? data.payments : undefined}
               currency={data.currency}
               language={language}
               vatPercent={data.items[0]?.vatPercent}

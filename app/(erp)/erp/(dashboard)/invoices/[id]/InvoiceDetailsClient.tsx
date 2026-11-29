@@ -1,17 +1,30 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Banknote, Check, Copy, Eye, Link2, RefreshCw, X } from 'lucide-react';
 import PaymentSummaryCard from '@/components/payments/PaymentSummaryCard';
 import PaymentHistoryTable from '@/components/payments/PaymentHistoryTable';
 import RecordPaymentModal from '@/components/erp/RecordPaymentModal';
 import StatusBadge from '@/components/erp/StatusBadge';
-import { confirmPayment, failPayment, ensureInvoicePublicLink } from '@/app/actions/invoices';
+import { confirmPayment, failPayment, ensureInvoicePublicLink, getInvoicePaymentView } from '@/app/actions/invoices';
 import { formatDate } from '@/lib/formatDate';
 
-export default function InvoiceDetailsClient({ view }: { view: any }) {
+export default function InvoiceDetailsClient({ view: serverView }: { view: any }) {
   const router = useRouter();
+  const [view, setView] = useState(serverView);
+  useEffect(() => setView(serverView), [serverView]);
+
+  /**
+   * Re-reads the saved payments and shows them. router.refresh() alone was observed to leave the old totals on
+   * screen after a payment, which invites staff to enter the same advance twice.
+   */
+  const reload = async () => {
+    const res: any = await getInvoicePaymentView(serverView.id);
+    if (res.success && res.data) setView(res.data);
+    else setMessage({ text: 'Saved, but the page could not be refreshed. Reload the page before entering anything else.', ok: false });
+    router.refresh();
+  };
   const [modalOpen, setModalOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
@@ -25,7 +38,7 @@ export default function InvoiceDetailsClient({ view }: { view: any }) {
     setBusyId(null);
     if (res.success) {
       notify(okText);
-      router.refresh();
+      await reload();
     } else {
       notify(res.error || 'Action failed.', false);
     }
@@ -137,7 +150,7 @@ export default function InvoiceDetailsClient({ view }: { view: any }) {
         onClose={() => setModalOpen(false)}
         onSuccess={({ status }) => {
           notify(status === 'PAID' ? 'Payment recorded and confirmed.' : 'Payment saved as pending. It will count once you confirm it.');
-          router.refresh();
+          void reload();
         }}
       />
     </div>

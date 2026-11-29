@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { X, CreditCard, Banknote, Calendar, CheckCircle2 } from 'lucide-react';
 import { recordPayment } from '@/app/actions/invoices';
 import { formatMoney, summarizePayments } from '@/lib/payment-status';
+import { PAYMENT_METHODS } from '@/lib/payment-methods';
 
 interface RecordPaymentModalProps {
   invoice: any | null;
@@ -15,6 +16,7 @@ interface RecordPaymentModalProps {
 export default function RecordPaymentModal({ invoice, isOpen, onClose, onSuccess }: RecordPaymentModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [askDuplicate, setAskDuplicate] = useState(false);
 
   if (!isOpen || !invoice) return null;
 
@@ -40,16 +42,19 @@ export default function RecordPaymentModal({ invoice, isOpen, onClose, onSuccess
       status: (data.status as string) === 'PENDING' ? 'PENDING' : 'PAID',
       reference: (data.reference as string)?.trim() || undefined,
       notes: (data.notes as string) || undefined,
+      confirmDuplicate: data.confirmDuplicate === 'on' || undefined,
     };
 
     const res = await recordPayment(payload);
     setLoading(false);
 
     if (res.success) {
+      setAskDuplicate(false);
       onSuccess({ amount: payload.amount, status: payload.status as 'PAID' | 'PENDING' });
       onClose();
     } else {
       setError(res.error || 'Failed to record payment');
+      if ((res as any).code === 'POSSIBLE_DUPLICATE') setAskDuplicate(true);
     }
   };
 
@@ -118,10 +123,9 @@ export default function RecordPaymentModal({ invoice, isOpen, onClose, onSuccess
                 defaultValue="BANK_TRANSFER"
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none focus:bg-white focus:border-[#2E4036] cursor-pointer"
               >
-                <option value="BANK_TRANSFER">Bank Transfer</option>
-                <option value="CASH">Cash</option>
-                <option value="CARD">Card</option>
-                <option value="ONLINE">Online</option>
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
               </select>
             </div>
             <div>
@@ -168,6 +172,13 @@ export default function RecordPaymentModal({ invoice, isOpen, onClose, onSuccess
               <span><strong>Initiated, not yet received</strong><br /><span className="text-slate-500">Saved as pending. It does <em>not</em> change the order status until you confirm it.</span></span>
             </label>
           </fieldset>
+
+          {askDuplicate && (
+            <label className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-amber-900 cursor-pointer">
+              <input type="checkbox" name="confirmDuplicate" className="mt-0.5" />
+              <span>This is a separate payment, not a duplicate. Record it anyway.</span>
+            </label>
+          )}
 
           <div className="pt-4 flex justify-end gap-3 font-body">
             <button

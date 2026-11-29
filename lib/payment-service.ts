@@ -6,7 +6,7 @@ import { PaymentSchema } from './validators';
 import { deriveInvoiceStatus, summarizePayments } from './payment-status';
 
 export class PaymentError extends Error {
-  constructor(message: string, public readonly status = 400) {
+  constructor(message: string, public readonly status = 400, public readonly code?: 'POSSIBLE_DUPLICATE') {
     super(message);
     this.name = 'PaymentError';
   }
@@ -37,47 +37,117 @@ export async function syncInvoicePayments(tx: Tx, invoiceId: string) {
   return summary;
 }
 
+/** "TRX 99-1", "trx 99-1 " and "TRX  99-1" are the same bank reference. */
+const normalizeRef = (r?: string | null) => (r || '').replace(/\s+/g, ' ').trim().toLowerCase();
+const day = (d: Date) => d.toISOString().slice(0, 10);
+
+type NewPayment = ReturnType<typeof PaymentSchema.parse>;
+
+/**
+ * Records ONE payment inside an existing transaction. This is the only code that inserts payment rows, so every
+ * entry point (payment dialog, invoice form) gets the same locking, limit and duplicate protection.
+ */
+export async function recordPaymentTx(tx: Tx, v: NewPayment, actorName?: string | null) {
+  await lockInvoice(tx, v.invoiceId);
+  const invoice = await tx.invoice.findUnique({
+    where: { id: v.invoiceId },
+    select: {
+      id: true, customerId: true, grandTotal: true, status: true, currency: true,
+      payments: { select: { amount: true, status: true, reference: true, paymentDate: true, paymentMethod: true } },
+    },
+  });
+  if (!invoice) throw new PaymentError('Invoice not found.', 404);
+  if (invoice.status === 'CANCELLED') throw new PaymentError('This invoice is cancelled; payments cannot be recorded.');
+  // Also serialise per customer, so one bank reference cannot be booked on two invoices at the same moment.
+  await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${invoice.customerId} FOR NO KEY UPDATE`;
+
+  if (v.status === 'PAID' && v.paymentDate.getTime() > Date.now() + 36 * 3600_000) {
+    throw new PaymentError('A received payment cannot be dated in the future.');
+  }
+
+  // Eligible = balance minus money already announced (pending), so confirming later can never over-collect.
+  const before = summarizePayments(invoice.grandTotal.toString(), invoice.payments, invoice.currency);
+  const eligible = Math.max(Math.round((before.balance - before.awaitingConfirmation) * 100) / 100, 0);
+  const limit = v.status === 'PAID' ? before.balance : eligible;
+  if (v.amount > limit + 0.005) {
+    throw new PaymentError(`The amount exceeds the remaining balance of ${limit.toFixed(2)}.`);
+  }
+
+  const active = invoice.payments.filter((p) => p.status !== 'FAILED');
+  const reference = v.reference?.trim() || null;
+  const ref = normalizeRef(reference);
+  if (ref && active.some((p) => normalizeRef(p.reference) === ref)) {
+    throw new PaymentError('A payment with this reference is already recorded for this invoice.');
+  }
+
+  if (!v.confirmDuplicate) {
+    // Same money entered again without anything to tell the two apart (double click, re-entry).
+    const twin = active.find(
+      (p) =>
+        Math.abs(Number(p.amount) - v.amount) < 0.005 &&
+        p.paymentMethod === v.paymentMethod &&
+        day(p.paymentDate) === day(v.paymentDate) &&
+        (!ref || !normalizeRef(p.reference))
+    );
+    if (twin) {
+      throw new PaymentError(
+        'Possible duplicate: a payment with the same amount, date and mode is already recorded on this invoice. Confirm that this is a separate payment.',
+        409,
+        'POSSIBLE_DUPLICATE'
+      );
+    }
+    if (ref) {
+      // The same advance must not be deducted from a second invoice by accident.
+      const elsewhere = await tx.payment.findMany({
+        where: { status: { not: 'FAILED' }, invoiceId: { not: invoice.id }, invoice: { customerId: invoice.customerId }, reference: { not: null } },
+        select: { reference: true, invoice: { select: { invoiceNumber: true } } },
+      });
+      const other = elsewhere.find((p) => normalizeRef(p.reference) === ref);
+      if (other) {
+        throw new PaymentError(
+          `Possible duplicate: reference "${reference}" is already booked on invoice ${other.invoice.invoiceNumber}. Confirm only if one transfer really covers both invoices.`,
+          409,
+          'POSSIBLE_DUPLICATE'
+        );
+      }
+    }
+  }
+
+  const confirmed = v.status === 'PAID';
+  const payment = await tx.payment.create({
+    data: {
+      invoiceId: v.invoiceId,
+      amount: v.amount,
+      paymentDate: v.paymentDate,
+      paymentMethod: v.paymentMethod,
+      status: confirmed ? PaymentStatus.PAID : PaymentStatus.PENDING,
+      reference,
+      notes: v.notes,
+      confirmedAt: confirmed ? new Date() : null,
+      confirmedByName: confirmed ? actorName ?? null : null,
+    },
+  });
+  const summary = await syncInvoicePayments(tx, v.invoiceId);
+  return { payment, summary };
+}
+
+/**
+ * Status to store when an invoice is edited. Older invoices were marked PAID by hand and have no payment rows;
+ * saving them again must not silently turn them into unpaid invoices.
+ */
+export function resolveInvoiceStatus(
+  current: string,
+  requested: string,
+  paymentCount: number,
+  summary: Parameters<typeof deriveInvoiceStatus>[1]
+): string {
+  if (paymentCount === 0 && requested === current && (current === 'PAID' || current === 'PARTIALLY_PAID')) return current;
+  return deriveInvoiceStatus(requested, summary);
+}
+
 export async function recordPaymentService(data: unknown, actorName?: string | null) {
   const v = PaymentSchema.parse(data);
-  const reference = v.reference?.trim() || null;
-
-  return prisma.$transaction(
-    async (tx) => {
-      await lockInvoice(tx, v.invoiceId);
-      const invoice = await tx.invoice.findUnique({
-        where: { id: v.invoiceId },
-        select: { id: true, grandTotal: true, status: true, currency: true, payments: { select: { amount: true, status: true, reference: true } } },
-      });
-      if (!invoice) throw new PaymentError('Invoice not found.', 404);
-      if (invoice.status === 'CANCELLED') throw new PaymentError('This invoice is cancelled; payments cannot be recorded.');
-
-      const before = summarizePayments(invoice.grandTotal.toString(), invoice.payments, invoice.currency);
-      if (v.status === 'PAID' && v.amount > before.balance + 0.005) {
-        throw new PaymentError(`The amount exceeds the remaining balance of ${before.balance.toFixed(2)}.`);
-      }
-      if (reference && invoice.payments.some((p) => p.status !== 'FAILED' && (p.reference || '').toLowerCase() === reference.toLowerCase())) {
-        throw new PaymentError('A payment with this reference is already recorded for this invoice.');
-      }
-
-      const confirmed = v.status === 'PAID';
-      const payment = await tx.payment.create({
-        data: {
-          invoiceId: v.invoiceId,
-          amount: v.amount,
-          paymentDate: v.paymentDate,
-          paymentMethod: v.paymentMethod,
-          status: confirmed ? PaymentStatus.PAID : PaymentStatus.PENDING,
-          reference,
-          notes: v.notes,
-          confirmedAt: confirmed ? new Date() : null,
-          confirmedByName: confirmed ? actorName ?? null : null,
-        },
-      });
-      const summary = await syncInvoicePayments(tx, v.invoiceId);
-      return { payment, summary };
-    },
-    { timeout: 15000 }
-  );
+  return prisma.$transaction((tx) => recordPaymentTx(tx, v, actorName), { timeout: 15000 });
 }
 
 /** Verifies a PENDING payment as received. */
