@@ -4,6 +4,7 @@ import { getCustomers } from '@/app/actions/customers';
 import { getSettings } from '@/app/actions/settings';
 import { resolveCompanyDefaults } from '@/lib/invoice';
 import InvoicesClient from './InvoicesClient';
+import DataLoadError from '@/components/erp/DataLoadError';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,11 @@ export default async function InvoicesPage() {
     getCustomers(),
     getSettings(),
   ]);
+
+  // Never turn a failed query into an empty list.
+  if (!invRes.success) {
+    return <DataLoadError what="invoices" detail={invRes.error?.trim().split('\n').pop()} />;
+  }
 
   const invoices = invRes.success && invRes.data ? JSON.parse(JSON.stringify(invRes.data)) : [];
   const customers = custRes.success && custRes.data ? JSON.parse(JSON.stringify(custRes.data)) : [];
