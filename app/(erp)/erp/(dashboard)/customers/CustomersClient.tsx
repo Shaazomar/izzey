@@ -273,6 +273,13 @@ export default function CustomersClient({ initialCustomers }: CustomersClientPro
                 </div>
               </div>
 
+              <a
+                href={`/erp/payments/ledger/${selectedCustomer.id}`}
+                className="block text-center px-4 py-2.5 rounded-xl bg-[#2E4036] hover:bg-[#1E2E25] text-white text-xs font-bold"
+              >
+                View customer ledger &amp; outstanding balance
+              </a>
+
               {/* Properties Section */}
               <div className="space-y-3">
                 <div className="flex justify-between items-center">

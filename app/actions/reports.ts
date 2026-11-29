@@ -24,6 +24,7 @@ export async function getFinancialSummary(startDate: Date, endDate: Date, mode: 
     // Payments received (Cash basis view)
     const payments = await prisma.payment.findMany({
       where: {
+        status: 'PAID', // only money actually received counts as cash revenue
         paymentDate: {
           gte: startDate,
           lte: endDate,

@@ -20,6 +20,8 @@ import {
 } from '@/lib/invoice';
 import BaseTemplate, { DocumentData } from '../document/BaseTemplate';
 import CustomerModal from './CustomerModal';
+import AdvancePaymentsSection, { AdvanceRow } from './AdvancePaymentsSection';
+import type { DocumentPayment } from '../document/BaseTemplate';
 
 export interface InvoiceItemInput {
   serviceName: string;
@@ -195,6 +197,11 @@ export default function InvoiceBuilder({
   const [error, setError] = useState('');
   const [zoom, setZoom] = useState(0.85);
 
+  // Advances: saved ones are read-only here; `advances` holds only NEW rows to be booked on save.
+  const [savedPayments, setSavedPayments] = useState<DocumentPayment[]>([]);
+  const [advances, setAdvances] = useState<AdvanceRow[]>([]);
+  const [askDuplicate, setAskDuplicate] = useState(false);
+
   // Version of the record the form was loaded from (stale-write protection) and re-entrancy guards.
   const [loadedUpdatedAt, setLoadedUpdatedAt] = useState<string | null>(null);
   const savingRef = useRef(false);
@@ -203,6 +210,7 @@ export default function InvoiceBuilder({
   customersRef.current = customers;
 
   const applyValues = (v: InvoiceFormValues) => {
+    setSavedPayments(v.payments);
     setSelectedCustomerId(v.customerId);
     setCustName(v.billing.name);
     setCustCompany(v.billing.companyName);
@@ -230,6 +238,13 @@ export default function InvoiceBuilder({
   };
 
   const currentValues = (): InvoiceFormValues => ({
+    // live preview shows saved payments plus the new advances being typed
+    payments: [
+      ...savedPayments,
+      ...advances
+        .filter((a) => Number(a.amount) > 0)
+        .map((a) => ({ date: a.paymentDate, amount: Number(a.amount), method: a.paymentMethod, reference: a.reference.trim() || null })),
+    ].sort((a, b) => a.date.localeCompare(b.date)),
     invoiceNumber,
     reference,
     customerId: selectedCustomerId,
@@ -280,6 +295,8 @@ export default function InvoiceBuilder({
     let cancelled = false;
     setError('');
     setLoadedUpdatedAt(null);
+    setAdvances([]);
+    setAskDuplicate(false);
 
     if (invoiceToEdit?.id) {
       dueDateTouchedRef.current = true;
@@ -426,6 +443,14 @@ export default function InvoiceBuilder({
       if (!(Number(it.unitPrice) >= 0)) return `Line ${i + 1}: price cannot be negative.`;
       if (Number(it.discount) < 0 || Number(it.discount) > 100) return `Line ${i + 1}: discount must be between 0 and 100.`;
     }
+    for (let i = 0; i < advances.length; i++) {
+      if (!(Number(advances[i].amount) > 0)) return `Advance ${i + 1}: enter an amount greater than 0, or remove the row.`;
+      if (!advances[i].paymentDate) return `Advance ${i + 1}: payment date is required.`;
+    }
+    const received = v.payments.reduce((a, p) => a + p.amount, 0);
+    if (advances.length && Math.round(received * 100) > Math.round(calcInvoiceTotals(v.items).grandTotal * 100)) {
+      return 'The advance payments are higher than the invoice total.';
+    }
     return '';
   };
 
@@ -445,7 +470,16 @@ export default function InvoiceBuilder({
     setError('');
 
     try {
-      const payload = formValuesToPayload(values);
+      const payload = {
+        ...formValuesToPayload(values),
+        advancePayments: advances.map((a) => ({
+          amount: Number(a.amount),
+          paymentDate: a.paymentDate,
+          paymentMethod: a.paymentMethod,
+          reference: a.reference.trim() || null,
+          confirmDuplicate: a.confirmDuplicate || undefined,
+        })),
+      };
       const res = invoiceToEdit?.id
         ? await updateInvoice(invoiceToEdit.id, { ...payload, expectedUpdatedAt: loadedUpdatedAt })
         : await createInvoice(payload);
@@ -453,10 +487,12 @@ export default function InvoiceBuilder({
       if (res.success && res.data) {
         // Replace the form with the canonical saved record, then let the parent update its list.
         applyValues(invoiceToFormValues(res.data, companyDefaults));
+        setAdvances([]); // booked now: never send them a second time
         setLoadedUpdatedAt((res.data as any).updatedAt ?? null);
         onSuccess(res.data);
         onClose();
       } else {
+        if ((res as any).code === 'POSSIBLE_DUPLICATE') setAskDuplicate(true);
         setError(res.error || 'Failed to save invoice.');
       }
     } catch (e: any) {
@@ -1011,6 +1047,15 @@ export default function InvoiceBuilder({
               <span>+ Add Service Row</span>
             </button>
           </div>
+
+          <AdvancePaymentsSection
+            saved={savedPayments}
+            rows={advances}
+            onChange={setAdvances}
+            grandTotal={totals.grandTotal}
+            currency={currency}
+            askDuplicate={askDuplicate}
+          />
 
           {/* Section 5: Notes */}
           <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-3 text-xs font-mono">

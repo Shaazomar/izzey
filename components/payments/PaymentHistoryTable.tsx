@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatMoney } from '@/lib/payment-status';
+import { paymentMethodLabel } from '@/lib/payment-methods';
 
 export interface HistoryRow {
   id?: string;
@@ -12,7 +13,6 @@ export interface HistoryRow {
   confirmedByName?: string | null;
 }
 
-const METHOD_LABEL: Record<string, string> = { BANK_TRANSFER: 'Bank transfer', CASH: 'Cash', CARD: 'Card', ONLINE: 'Online' };
 const STATUS_LABEL: Record<string, string> = { PAID: 'Received', PENDING: 'Awaiting confirmation', FAILED: 'Failed' };
 const STATUS_STYLE: Record<string, string> = {
   PAID: 'bg-emerald-100 text-emerald-800',
@@ -61,7 +61,7 @@ export default function PaymentHistoryTable({
                   <td className="py-3 pr-4 whitespace-nowrap">{fmtDate(r.date)}</td>
                   <td className="py-3 pr-4 text-right font-bold whitespace-nowrap">{formatMoney(r.amount, currency)}</td>
                   <td className="py-3 pr-4 break-all">{r.reference || '—'}</td>
-                  <td className="py-3 pr-4 whitespace-nowrap">{METHOD_LABEL[r.method] || r.method}</td>
+                  <td className="py-3 pr-4 whitespace-nowrap">{paymentMethodLabel(r.method)}</td>
                   <td className="py-3 pr-4">
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase whitespace-nowrap ${STATUS_STYLE[r.status] || 'bg-slate-100 text-slate-700'}`}>
                       {STATUS_LABEL[r.status] || r.status}

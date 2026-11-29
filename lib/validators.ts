@@ -89,6 +89,23 @@ export const InvoiceCompanySchema = z.object({
 });
 
 // Fields left out (undefined) are never written on update, so partial payloads cannot erase saved values.
+const moneyAmount = z
+  .number()
+  .positive('Amount must be positive')
+  .max(9_999_999_999, 'Amount is too large.')
+  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Amount can have at most 2 decimal places.');
+
+/** An advance already received, entered while creating or editing an invoice. */
+export const AdvancePaymentSchema = z.object({
+  amount: moneyAmount,
+  paymentDate: z.coerce.date(),
+  paymentMethod: z.nativeEnum(PaymentMethod).default(PaymentMethod.BANK_TRANSFER),
+  reference: z.string().trim().max(120, 'Reference must be 120 characters or fewer.').optional().nullable(),
+  notes: z.string().trim().max(500).optional().nullable(),
+  /** Set only after the user was warned and confirmed this is a separate payment. */
+  confirmDuplicate: z.boolean().optional(),
+});
+
 export const InvoiceSchema = z
   .object({
     invoiceNumber: z
@@ -116,6 +133,8 @@ export const InvoiceSchema = z
     companyDetails: InvoiceCompanySchema.optional().nullable(),
     items: z.array(InvoiceItemSchema).min(1, 'At least one item is required'),
     notes: z.string().optional().nullable(),
+    /** NEW advances only. Existing payment records are never sent back or rewritten by the invoice form. */
+    advancePayments: z.array(AdvancePaymentSchema).max(20, 'Add at most 20 payments at once.').optional(),
     /** Optimistic-concurrency token: updatedAt of the version the user edited. */
     expectedUpdatedAt: z.string().optional().nullable(),
   })
@@ -131,7 +150,8 @@ export const InvoiceSchema = z
 
 export const PaymentSchema = z.object({
   invoiceId: z.string().uuid(),
-  amount: z.number().positive('Amount must be positive'),
+  amount: moneyAmount,
+  confirmDuplicate: z.boolean().optional(),
   paymentDate: z.coerce.date().default(() => new Date()),
   paymentMethod: z.nativeEnum(PaymentMethod).default(PaymentMethod.BANK_TRANSFER),
   /**

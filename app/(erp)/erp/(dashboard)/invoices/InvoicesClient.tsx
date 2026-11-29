@@ -6,7 +6,7 @@ import {
   Plus, Search, Filter, CreditCard, Banknote, Eye, 
   Trash2, Copy, FileText, CheckCircle2, AlertCircle, X
 } from 'lucide-react';
-import { deleteInvoice } from '@/app/actions/invoices';
+import { deleteInvoice, getInvoiceForEdit } from '@/app/actions/invoices';
 import StatusBadge from '@/components/erp/StatusBadge';
 import ActionMenu, { ActionMenuItem } from '@/components/erp/ActionMenu';
 import InvoiceBuilder from '@/components/erp/InvoiceBuilder';
@@ -351,7 +351,12 @@ export default function InvoicesClient({ initialInvoices, customers, companyDefa
               : `Payment of ${amount.toFixed(2)} saved as pending. It counts once confirmed.`,
             'success'
           );
-          // The list is re-read from the database, so amounts and status always match the payment records.
+          // Re-read the saved invoice so its amounts and status match the payment records straight away.
+          if (selectedInvoice) {
+            getInvoiceForEdit(selectedInvoice.id).then((res: any) => {
+              if (res.success && res.data) setInvoices((prev) => prev.map((i) => (i.id === res.data.id ? res.data : i)));
+            });
+          }
           router.refresh();
         }}
       />
