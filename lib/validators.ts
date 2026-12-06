@@ -129,6 +129,7 @@ export const InvoiceSchema = z
     paymentMethod: optText(200),
     bankDetails: optText(2000),
     footerText: optText(2000),
+    vatNote: optText(500),
     billingDetails: InvoiceBillingSchema.optional().nullable(),
     companyDetails: InvoiceCompanySchema.optional().nullable(),
     items: z.array(InvoiceItemSchema).min(1, 'At least one item is required'),

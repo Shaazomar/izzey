@@ -167,6 +167,7 @@ function optionalFields(v: any) {
     paymentMethod: v.paymentMethod,
     bankDetails: v.bankDetails,
     footerText: v.footerText,
+    vatNote: v.vatNote,
     billingDetails: v.billingDetails === null ? Prisma.DbNull : v.billingDetails,
     companyDetails: v.companyDetails === null ? Prisma.DbNull : v.companyDetails,
   };

@@ -64,6 +64,8 @@ export interface DocumentData {
   };
   items: DocumentItemData[];
   notes?: string | null;
+  /** Reason printed for an invoice without VAT. */
+  vatNote?: string | null;
   subtotal: number;
   discount?: number;
   vat: number;
@@ -132,6 +134,8 @@ export default function BaseTemplate({ data }: BaseTemplateProps) {
               currency={data.currency}
               language={language}
               vatPercent={data.items[0]?.vatPercent}
+              vatFree={data.items.length > 0 && data.items.every((i) => Number(i.vatPercent) === 0)}
+              vatNote={data.vatNote}
             />
           </div>
         </div>
