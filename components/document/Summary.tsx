@@ -11,6 +11,9 @@ interface SummaryProps {
   currency?: string;
   language?: 'de' | 'en' | 'both';
   vatPercent?: number;
+  /** All lines are 0% VAT: show "no VAT charged" instead of a 0% VAT amount. */
+  vatFree?: boolean;
+  vatNote?: string | null;
 }
 
 export default function Summary({
@@ -22,6 +25,8 @@ export default function Summary({
   currency = 'EUR',
   language = 'both',
   vatPercent = 19,
+  vatFree = false,
+  vatNote,
 }: SummaryProps) {
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat('de-DE', {
@@ -79,11 +84,21 @@ export default function Summary({
         </div>
       ) : null}
 
-      {/* VAT (19%) */}
-      <div className={`flex justify-between px-3 text-slate-600 border-t border-slate-200 ${compact ? 'pt-0.5' : 'py-0.5 pt-1'}`}>
-        <span className="font-semibold">{getVatLabel()}:</span>
-        <span className="font-bold text-slate-900">{formatCurrency(vat)}</span>
-      </div>
+      {/* VAT, or "no VAT charged" with the legal reason */}
+      {vatFree ? (
+        <div data-testid="vat-free" className={`px-3 text-slate-600 border-t border-slate-200 ${compact ? 'pt-0.5' : 'py-0.5 pt-1'}`}>
+          <div className="flex justify-between gap-2">
+            <span className="font-semibold shrink-0 whitespace-nowrap">{language === 'de' ? 'UMSATZSTEUER' : language === 'en' ? 'VAT' : 'UMSATZSTEUER / VAT'}:</span>
+            <span className="font-bold text-slate-900 text-right leading-tight">{language === 'de' ? 'nicht erhoben' : language === 'en' ? 'not charged' : 'nicht erhoben / not charged'}</span>
+          </div>
+          {vatNote ? <p data-testid="vat-note" className="mt-1 text-[9px] leading-snug italic text-slate-500 whitespace-pre-wrap">{vatNote}</p> : null}
+        </div>
+      ) : (
+        <div className={`flex justify-between px-3 text-slate-600 border-t border-slate-200 ${compact ? 'pt-0.5' : 'py-0.5 pt-1'}`}>
+          <span className="font-semibold">{getVatLabel()}:</span>
+          <span className="font-bold text-slate-900">{formatCurrency(vat)}</span>
+        </div>
+      )}
 
       {/* Grand Total inside Moss Green Box */}
       <div className={`bg-[#2E4036] text-white rounded-xl flex justify-between items-center shadow-md border border-[#2E4036] ${compact ? 'px-3 py-1' : 'p-3'}`}>

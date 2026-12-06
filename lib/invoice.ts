@@ -55,6 +55,8 @@ export interface InvoiceFormValues {
   bankDetails: string;
   footerText: string;
   notes: string;
+  /** Printed reason for an invoice without VAT. */
+  vatNote: string;
   items: InvoiceItemValues[];
 }
 
@@ -81,6 +83,16 @@ export function resolveCompanyDefaults(settings?: { companyName?: string | null;
     logoUrl: settings?.companyLogoUrl || DEFAULT_COMPANY.logoUrl,
   };
 }
+
+/** An invoice is "without VAT" when it has lines and every line is 0% VAT. */
+export const isVatFree = (items: { vatPercent: number | string }[]) =>
+  items.length > 0 && items.every((it) => Number(it.vatPercent) === 0);
+
+/** Suggested wording for small businesses (Kleinunternehmer). The business must confirm it applies. */
+export const VAT_NOTE_SUGGESTIONS = {
+  de: 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.',
+  en: 'No VAT is charged pursuant to § 19 UStG (small business regulation).',
+};
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -170,6 +182,7 @@ export function invoiceToFormValues(invoice: any, companyDefaults: CompanyDetail
     bankDetails: str(invoice?.bankDetails),
     footerText: str(invoice?.footerText),
     notes: str(invoice?.notes),
+    vatNote: str(invoice?.vatNote),
     items: (invoice?.items || []).map((it: any) => ({
       serviceName: str(it.serviceName),
       description: str(it.description),
@@ -219,6 +232,7 @@ export function formValuesToDocumentData(v: InvoiceFormValues): DocumentData {
       total: totals.lines[idx].net,
     })),
     notes: v.notes || undefined,
+    vatNote: isVatFree(v.items) ? v.vatNote || undefined : undefined,
     paymentTerms: v.paymentTerms || undefined,
     paymentMethod: v.paymentMethod || undefined,
     bankDetails: v.bankDetails || undefined,
@@ -251,6 +265,8 @@ export function formValuesToPayload(v: InvoiceFormValues) {
     paymentMethod: v.paymentMethod || null,
     bankDetails: v.bankDetails || null,
     footerText: v.footerText || null,
+    // The reason is only stored while the invoice really has no VAT.
+    vatNote: isVatFree(v.items) ? v.vatNote.trim() || null : null,
     notes: v.notes || null,
     items: v.items.map((it) => ({
       serviceName: it.serviceName,

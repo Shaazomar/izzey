@@ -14,6 +14,8 @@ import {
   InvoiceFormValues,
   InvoiceLanguage,
   calcInvoiceTotals,
+  isVatFree,
+  VAT_NOTE_SUGGESTIONS,
   formValuesToDocumentData,
   formValuesToPayload,
   invoiceToFormValues,
@@ -182,6 +184,9 @@ export default function InvoiceBuilder({
   const [serviceDate, setServiceDate] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [currency, setCurrency] = useState('EUR');
+  // Invoice without VAT: every line is charged at 0% and the reason is printed on the invoice.
+  const [vatFree, setVatFree] = useState(false);
+  const [vatNote, setVatNote] = useState('');
   const [language, setLanguage] = useState<InvoiceLanguage>('both');
   const [notes, setNotes] = useState('');
   const [status, setStatus] = useState<string>('DRAFT');
@@ -235,6 +240,19 @@ export default function InvoiceBuilder({
     setBankDetails(v.bankDetails);
     setFooterText(v.footerText);
     setItems(v.items);
+    setVatFree(isVatFree(v.items));
+    setVatNote(v.vatNote);
+  };
+
+  // With "without VAT" on, every line is calculated and saved at 0% (the per-line rates you had are kept if you switch it off again).
+  const effectiveItems = vatFree ? items.map((it) => ({ ...it, vatPercent: 0 })) : items;
+
+  const toggleVatFree = (on: boolean) => {
+    setVatFree(on);
+    if (!on) {
+      // a saved VAT-free invoice has 0% on every line: switching VAT back on restores the standard rate
+      setItems(items.map((it) => (Number(it.vatPercent) === 0 ? { ...it, vatPercent: 19 } : it)));
+    }
   };
 
   const currentValues = (): InvoiceFormValues => ({
@@ -270,7 +288,8 @@ export default function InvoiceBuilder({
     bankDetails,
     footerText,
     notes,
-    items,
+    vatNote,
+    items: effectiveItems,
   });
 
   const billingFromCustomer = (c: any) => invoiceToFormValues({ customer: c, customerId: c.id }, companyDefaults).billing;
@@ -399,7 +418,7 @@ export default function InvoiceBuilder({
   };
 
   // Live totals use the exact same function the server uses to compute the saved totals.
-  const calc = calcInvoiceTotals(items);
+  const calc = calcInvoiceTotals(effectiveItems);
   const totals = { subtotal: calc.subtotal, discount: calc.discount, vat: calc.vat, grandTotal: calc.grandTotal };
 
 
@@ -823,6 +842,41 @@ export default function InvoiceBuilder({
                 </select>
               </div>
 
+              <div className="col-span-2 sm:col-span-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2" data-testid="vat-free-box">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    data-testid="vat-free-toggle"
+                    checked={vatFree}
+                    onChange={(e) => toggleVatFree(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-emerald-600 cursor-pointer"
+                  />
+                  <span>
+                    <span className="block text-xs font-bold text-slate-800">Invoice without VAT</span>
+                    <span className="block text-[10px] text-slate-500 font-normal">All lines are charged at 0% and the invoice shows “VAT not charged”. Add the legal reason below.</span>
+                  </span>
+                </label>
+                {vatFree && (
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase">Reason printed on the invoice</label>
+                    <textarea
+                      rows={2}
+                      data-testid="vat-note-input"
+                      value={vatNote}
+                      maxLength={500}
+                      onChange={(e) => setVatNote(e.target.value)}
+                      placeholder={VAT_NOTE_SUGGESTIONS.de}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500"
+                    />
+                    <div className="flex flex-wrap gap-2 text-[10px]">
+                      <button type="button" onClick={() => setVatNote(VAT_NOTE_SUGGESTIONS.de)} className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-emerald-50 font-bold text-slate-600">Use § 19 UStG text (DE)</button>
+                      <button type="button" onClick={() => setVatNote(VAT_NOTE_SUGGESTIONS.en)} className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-emerald-50 font-bold text-slate-600">EN</button>
+                    </div>
+                    <p className="text-[10px] text-slate-400">German invoices without VAT must state why (for example § 19 UStG small-business rule). Confirm the right reason with your tax adviser.</p>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">PDF Language</label>
                 <select
@@ -985,9 +1039,11 @@ export default function InvoiceBuilder({
                             type="number"
                             min="0"
                             step="any"
-                            value={item.vatPercent}
+                            value={vatFree ? 0 : item.vatPercent}
+                            disabled={vatFree}
+                            title={vatFree ? 'Invoice is issued without VAT' : undefined}
                             onChange={(e) => handleItemChange(idx, 'vatPercent', e.target.value === '' ? ('' as any) : Number(e.target.value))}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-1 py-1 text-xs text-center focus:outline-none focus:bg-white focus:border-emerald-500"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-1 py-1 text-xs text-center focus:outline-none focus:bg-white focus:border-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed"
                           />
                         </td>
 

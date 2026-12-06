@@ -111,6 +111,8 @@ model Invoice {
   paymentMethod  String?
   bankDetails    String?
   footerText     String?
+  /// Reason printed on the invoice when it is issued without VAT (e.g. § 19 UStG). Only meaningful when all lines are 0% VAT.
+  vatNote        String?
   billingDetails Json?
   companyDetails Json?
   notes          String?
