@@ -308,6 +308,11 @@ export default function DocumentGenerator() {
           <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-2xl text-xs font-mono flex items-center gap-3 animate-fade-in">
             <AlertCircle className="w-5 h-5 shrink-0" />
             <span>{error}</span>
+            {/session has expired/i.test(error) && (
+              <a href="/erp/login" className="ml-auto shrink-0 bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg font-bold" data-testid="sign-in-again">
+                Sign in again
+              </a>
+            )}
           </div>
         )}
 

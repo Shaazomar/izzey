@@ -10,7 +10,7 @@ export const DOCUMENT_DELETE_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 
 export async function requireSession(allowedRoles: string[] = DOCUMENT_ROLES) {
   const session = await getServerSession(authOptions);
-  if (!session) return { session: null as null, denied: NextResponse.json({ success: false, error: 'Unauthorized access' }, { status: 401 }) };
+  if (!session) return { session: null as null, denied: NextResponse.json({ success: false, code: 'SESSION_EXPIRED', error: 'Your session has expired. Please sign in again.' }, { status: 401 }) };
   if (!allowedRoles.includes(String(session.user?.role))) {
     return { session: null as null, denied: NextResponse.json({ success: false, error: 'You do not have permission to do this.' }, { status: 403 }) };
   }

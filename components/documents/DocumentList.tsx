@@ -202,7 +202,14 @@ export default function DocumentList({ refreshKey = 0, onRegenerated, onError }:
         <input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none" />
       </div>
 
-      {listError && <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2 rounded-xl text-xs font-mono">{listError}</div>}
+      {listError && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2 rounded-xl text-xs font-mono flex items-center gap-3">
+          <span>{listError}</span>
+          {/session has expired/i.test(listError) && (
+            <a href="/erp/login" className="ml-auto shrink-0 bg-rose-600 hover:bg-rose-700 text-white px-3 py-1 rounded-lg font-bold">Sign in again</a>
+          )}
+        </div>
+      )}
 
       {documents.length === 0 ? (
         <div className="py-12 text-center text-slate-400 font-mono text-xs border border-dashed border-slate-200 rounded-2xl">
